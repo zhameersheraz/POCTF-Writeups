@@ -5,7 +5,7 @@
 **Wave:** 5  
 **Points:** 100  
 **Flag:** `POCTF{94.2109.8785747fd1e46b2.EGWSOVE6LLLQCKQTD7A64PGTOV}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -46,17 +46,44 @@ PY
 
 ### Step 2: Follow the domain hop
 
-The chain site is econofoods.com and it is the Nash Finch site. It carries the copyright Nash Finch Company and the line Our Family, Quality Since 1904. Its page ef_TNC.htm is titled Independently Owned/Operated Econofoods Stores in Michigan and Wisconsin, and the Sturgeon Bay entry on that page is a link out. That link is the domain hop the challenge is about. The store was independently owned, so its specials live on econotnc.com and not on econofoods.com, and that second domain is the only one the archive has 2008 in. ┌──(zham㉳kali)-[~/the-preserved-moment] └─$ grep -o '<a href="http://www.econotnc.com/sturgeonbay.php">[^<]*</a>' pages/econofoods_TNC.html <a href="http://www.econotnc.com/sturgeonbay.php">Econofoods 1250 North 14th Avenue Sturgeon Bay, WI</a> └─$ grep -o 'Copyright Nash Finch Company' pages/econofoods_home_20080309.html | head -1 Copyright Nash Finch Company
+The chain site is econofoods.com and it is the Nash Finch site. It carries the copyright Nash Finch Company and the line Our Family, Quality Since 1904. Its page ef_TNC.htm is titled Independently Owned/Operated Econofoods Stores in Michigan and Wisconsin, and the Sturgeon Bay entry on that page is a link out. That link is the domain hop the challenge is about. The store was independently owned, so its specials live on econotnc.com and not on econofoods.com, and that second domain is the only one the archive has 2008 in.
+
+![Terminal session](assets/the-preserved-moment/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-preserved-moment]
+└─$ grep -o '<a href="http://www.econotnc.com/sturgeonbay.php">[^<]*</a>' pages/econofoods_TNC.html
+<a href="http://www.econotnc.com/sturgeonbay.php">Econofoods 1250 North 14th Avenue Sturgeon Bay, WI</a>
+└─$ grep -o 'Copyright Nash Finch Company' pages/econofoods_home_20080309.html | head -1
+Copyright Nash Finch Company
+```
 
 ### Step 3: Find the specials page and confirm the week
 
-The store page econotnc.com/sturgeonbay.php has a Check Out Your Deli Specials block, and it points at deli-sturgeonbay.shtml. It also shows the weekly ad range for that week, 3/30/2008 to 4/5/2008, so Sunday 30 March 2008 sits inside that ad week and I know which week I am looking for. The ad PDFs themselves are listed as Print_Ads pages, but none of them are archived for that week. So the answer cannot be the grocery ad, it has to be the deli specials, because those are dated per day of the week. ┌──(zham㉳kali)-[~/the-preserved-moment] └─$ grep -o '3/30/2008 - 4/5/2008' pages/econotnc_sturgeonbay_20080324.html 3/30/2008 - 4/5/2008 └─$ grep -o 'Print_Ads/[A-Za-z0-9_.-]*\.pdf' pages/econotnc_sturgeonbay_20080324.html | head -3 Print_Ads/1_3-31SB.pdf Print_Ads/2_3-31SB.pdf Print_Ads/3_3-31SB.pdf └─$ python3 cdx.py === econotnc.com/Print_Ads/*3-24* ERR/empty === econotnc.com/Print_Ads/*3-3* (no rows)
+The store page econotnc.com/sturgeonbay.php has a Check Out Your Deli Specials block, and it points at deli-sturgeonbay.shtml. It also shows the weekly ad range for that week, 3/30/2008 to 4/5/2008, so Sunday 30 March 2008 sits inside that ad week and I know which week I am looking for. The ad PDFs themselves are listed as Print_Ads pages, but none of them are archived for that week. So the answer cannot be the grocery ad, it has to be the deli specials, because those are dated per day of the week.
+
+![Terminal session](assets/the-preserved-moment/session-3.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-preserved-moment]
+└─$ grep -o '3/30/2008 - 4/5/2008' pages/econotnc_sturgeonbay_20080324.html
+3/30/2008 - 4/5/2008
+└─$ grep -o 'Print_Ads/[A-Za-z0-9_.-]*\.pdf' pages/econotnc_sturgeonbay_20080324.html | head -3
+Print_Ads/1_3-31SB.pdf
+Print_Ads/2_3-31SB.pdf
+Print_Ads/3_3-31SB.pdf
+└─$ python3 cdx.py
+=== econotnc.com/Print_Ads/*3-24*
+   ERR/empty
+=== econotnc.com/Print_Ads/*3-3*
+   (no rows)
+```
 
 ### Step 4: Find the capture that carries the Sunday
 
 The deli specials page was captured on 27 March 2008, three days before the target date, and that capture carries the whole week including the Sunday. The solver asks the CDX API for every capture of the page, walks the 2008 ones, and looks for the heading Sunday, March 30, 2008. The earlier capture from January does not have it, so the capture date really does decide the content.
 
-![Terminal session](assets/the-preserved-moment/session-2.png)
+![Terminal session](assets/the-preserved-moment/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-preserved-moment]
@@ -80,13 +107,26 @@ The deli specials page was captured on 27 March 2008, three days before the targ
 
 ### Step 5: Read the raw list so there is no misread
 
-The list is nine items and the third one is SWEDISH MEATBALLS. Here is the raw HTML of that capture, so there is no room for a misread. The evidence URL is the archived page itself, capture 20080327220217 of econotnc.com/deli-sturgeonbay.shtml. ┌──(zham㉳kali)-[~/the-preserved-moment] └─$ curl -s 'http://web.archive.org/web/20080327220217id_/http://www.econotnc.com:80/deli-sturgeonbay.shtml' \ | sed -n '/Sunday, March 30, 2008/,/<\/font>/p' <b>Sunday, March 30, 2008</b></font><br> <b>CHOOSE FROM THE FOLLOWING CHOICES</b></font><br> <font face="Arial" style="font-size: 9pt"> HOT HAM<br>STUFFING<br>SWEDISH MEATBALLS<br>BAKED BEANS<br>CHEEZY POTATOES<br> RICE PUDDING<br>CHICKEN BREAST SANDWICH<br>FRENCH FRIES<br>TURKEY&amp;GRAVY</font>
+The list is nine items and the third one is SWEDISH MEATBALLS. Here is the raw HTML of that capture, so there is no room for a misread. The evidence URL is the archived page itself, capture 20080327220217 of econotnc.com/deli-sturgeonbay.shtml.
+
+![Terminal session](assets/the-preserved-moment/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-preserved-moment]
+└─$ curl -s 'http://web.archive.org/web/20080327220217id_/http://www.econotnc.com:80/deli-sturgeonbay.shtml' \
+    | sed -n '/Sunday, March 30, 2008/,/<\/font>/p'
+<b>Sunday, March 30, 2008</b></font><br>
+<b>CHOOSE FROM THE FOLLOWING CHOICES</b></font><br>
+<font face="Arial" style="font-size: 9pt">
+HOT HAM<br>STUFFING<br>SWEDISH MEATBALLS<br>BAKED BEANS<br>CHEEZY POTATOES<br>
+RICE PUDDING<br>CHICKEN BREAST SANDWICH<br>FRENCH FRIES<br>TURKEY&amp;GRAVY</font>
+```
 
 ### Step 6: Submit the answer
 
 The third item on offer is SWEDISH MEATBALLS. This challenge grades a plain text answer, so the answer box is the deliverable and not a flag marker. Once the platform accepts the answer it hands back the per team marker, and that marker is the flag printed in the Flag section below.
 
-![Terminal session](assets/the-preserved-moment/session-3.png)
+![Terminal session](assets/the-preserved-moment/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-preserved-moment]
@@ -120,39 +160,39 @@ list.  The third item on that list is the answer.
 usage: python3 solve_osint6.py
 """
 import json, re, html, urllib.request, time, sys
-SB_DELI ="econotnc.com/deli-sturgeonbay.shtml"
-CHAIN_PAGE ="econotnc.com/sturgeonbay.php"
-TARGET_DATE ="Sunday, March 30, 2008"
-defcdx(url, extra=""):
-    q =f"http://web.archive.org/cdx/search/cdx?url={url}&output=json&limit=3000{extra}"
+SB_DELI = "econotnc.com/deli-sturgeonbay.shtml"
+CHAIN_PAGE = "econotnc.com/sturgeonbay.php"
+TARGET_DATE = "Sunday, March 30, 2008"
+def cdx(url, extra=""):
+    q = f"http://web.archive.org/cdx/search/cdx?url={url}&output=json&limit=3000{extra}"
     for _ in range(3):
         try:
             with urllib.request.urlopen(q, timeout=120) as r:
                 return json.loads(r.read().decode())
-        exceptExceptionas e:
+        except Exception as e:
             err = e
             time.sleep(2)
     return [["ERR", str(err)]]
-deffetch(url, tries=4):
-    last =None
+def fetch(url, tries=4):
+    last = None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=120) as r:
                 data = r.read().decode("latin1")
-            if len(data) >5000:
+            if len(data) > 5000:
                 return data
-            last =f"short page {len(data)}"
-        exceptExceptionas e:
+            last = f"short page {len(data)}"
+        except Exception as e:
             last = e
-        time.sleep(2+3* i)
-    raiseRuntimeError(f"fetch failed: {last}")
-defsection_for_date(html_text, date_label):
+        time.sleep(2 + 3 * i)
+    raise RuntimeError(f"fetch failed: {last}")
+def section_for_date(html_text, date_label):
     """Pull the item list that follows a given day heading."""
     m = re.search(re.escape(date_label), html_text, re.I)
-    ifnot m:
-        returnNone
-    blk = html_text[m.end(): m.end() +1500]
+    if not m:
+        return None
+    blk = html_text[m.end(): m.end() + 1500]
     blk = blk.split("</tr>")[0]
     blk = re.sub(r"(?i)<br\s*/?>", "\n", blk)
     blk = re.sub(r"<[^>]+>", " ", blk)
@@ -160,17 +200,58 @@ defsection_for_date(html_text, date_label):
     out = []
     for line in blk.split("\n"):
         line = line.strip()
-        ifnot line:
+        if not line:
             continue
-        if line.isupper() and len(line) >1:
-            if"CHOOSE FROM"in line:      # page heading, not an item
+        if line.isupper() and len(line) > 1:
+            if "CHOOSE FROM" in line:      # page heading, not an item
                 continue
             out.append(line)
     return out
 print("== 1. find the archived captures of the Sturgeon Bay deli page")
+rows = cdx(SB_DELI, "&filter=statuscode:200")
+caps = [(r[1], r[2]) for r in rows[1:]] if rows and rows[0][0] != "ERR" else []
+caps.sort()
+for ts, u in caps:
+    print(f"   {ts}  {u}")
+print("\n== 2. look for the daily list that covers Sunday, March 30, 2008")
+answer = None
+for ts, u in caps:
+    if ts[:4] != "2008":
+        continue
+    try:
+        page = fetch(f"http://web.archive.org/web/{ts}id_/{u}")
+    except Exception as e:
+        print(f"   {ts}: fetch failed {e}")
+        continue
+    items = section_for_date(page, TARGET_DATE)
+    if items:
+        print(f"   FOUND in capture {ts}")
+        for i, it in enumerate(items, 1):
+            print(f"      {i}. {it}")
+        answer = items[2] if len(items) >= 3 else None
+        break
+    print(f"   {ts}: no {TARGET_DATE!r} section")
+    time.sleep(1)
+print("\n== 3. the third item on offer")
+print("   ANSWER:", answer)
+print("\n== 4. cross check: the store page's weekly ad range for that week")
+try:
+    srows = cdx(CHAIN_PAGE, "&filter=statuscode:200&from=2008&to=2008")
+    for r in srows[1:]:
+        ts, u = r[1], r[2]
+        page = fetch(f"http://web.archive.org/web/{ts}id_/{u}")
+        m = re.search(r"(\d+/\d+/\d{4}\s*-\s*\d+/\d+/\d{4})", page)
+        if m and "3/30/2008" in m.group(1):
+            print(f"   store page {ts}: ad range {m.group(1)}")
+            for ad in sorted(set(re.findall(r"Print_Ads/[\w\-.]+\.pdf", page))):
+                print("      ad:", ad)
+            break
+except Exception as e:
+    print("   ", e)
+print("\n== 5. is the weekly ad PDF for that week archived?")
+rows = cdx("econotnc.com/Print_Ads/*3-3*")
+print("   ad PDFs matching 3-3:", 0 if (rows and rows[0][0] == "ERR") else max(0, len(rows) - 1))
 ```
-
-rows = cdx(SB_DELI, "&filter=statuscode:200") caps = [(r[1], r[2]) for r in rows[1:]] if rows and rows[0][0] !="ERR"else [] caps.sort() for ts, u in caps: print(f"   {ts}  {u}") print("\n== 2. look for the daily list that covers Sunday, March 30, 2008") answer =None for ts, u in caps: if ts[:4] !="2008": continue try: page = fetch(f"http://web.archive.org/web/{ts}id_/{u}") exceptExceptionas e: print(f"   {ts}: fetch failed {e}") continue items = section_for_date(page, TARGET_DATE) if items: print(f"   FOUND in capture {ts}") for i, it in enumerate(items, 1): print(f"      {i}. {it}") answer = items[2] if len(items) >=3elseNone break print(f"   {ts}: no {TARGET_DATE!r} section") time.sleep(1) print("\n== 3. the third item on offer") print("   ANSWER:", answer) print("\n== 4. cross check: the store page's weekly ad range for that week") try: srows = cdx(CHAIN_PAGE, "&filter=statuscode:200&from=2008&to=2008") for r in srows[1:]: ts, u = r[1], r[2] page = fetch(f"http://web.archive.org/web/{ts}id_/{u}") m = re.search(r"(\d+/\d+/\d{4}\s*-\s*\d+/\d+/\d{4})", page) if m and"3/30/2008"in m.group(1): print(f"   store page {ts}: ad range {m.group(1)}") for ad in sorted(set(re.findall(r"Print_Ads/[\w\-.]+\.pdf", page))): print("      ad:", ad) break exceptExceptionas e: print("   ", e) print("\n== 5. is the weekly ad PDF for that week archived?") rows = cdx("econotnc.com/Print_Ads/*3-3*") print("   ad PDFs matching 3-3:", 0if (rows and rows[0][0] =="ERR") else max(0, len(rows) -1))
 
 ## What Happened Internally
 
@@ -198,3 +279,5 @@ Answer: SWEDISH MEATBALLS
 ```bash
 POCTF{94.2109.8785747fd1e46b2.EGWSOVE6LLLQCKQTD7A64PGTOV}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

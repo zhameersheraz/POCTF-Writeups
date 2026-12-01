@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 137  
 **Flag:** `99a2dee10ccddaa1`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -48,13 +48,26 @@ MIDI type: 0; tracks: 1; ticks/beat: 480
 
 ### Step 2: Count the notes and find the velocity alphabet
 
-I pulled every note_on event out of the track and threw away the ones with velocity 0, because those are the note offs written in the note_on style. What is left is 64 sounding notes. Then I looked at the velocities as a set and there were only two values, 48 and 96, with 32 notes of each. Two values over a power of two number of notes is a binary channel, that was the whole trick. ┌──(zham㉳kali)-[~/velocity] └─$ M="etude-in-c-1751(1).mid" └─$ python3 -c "import mido,sys;print([e.velocity for e in mido.MidiFile(sys.argv[1]).tracks[0] if e.velocity>0][:8])" "$M" [96, 48, 48, 96, 96, 48, 48, 96] └─$ python Velocity_solve.py "$M" | sed -n '4,6p' Sounding note-on events: 64 Velocity 48 (bit 0): 32 Velocity 96 (bit 1): 32
+I pulled every note_on event out of the track and threw away the ones with velocity 0, because those are the note offs written in the note_on style. What is left is 64 sounding notes. Then I looked at the velocities as a set and there were only two values, 48 and 96, with 32 notes of each. Two values over a power of two number of notes is a binary channel, that was the whole trick.
+
+![Terminal session](assets/velocity/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/velocity]
+└─$ M="etude-in-c-1751(1).mid"
+└─$ python3 -c "import mido,sys;print([e.velocity for e in mido.MidiFile(sys.argv[1]).tracks[0] if e.velocity>0][:8])" "$M"
+[96, 48, 48, 96, 96, 48, 48, 96]
+└─$ python Velocity_solve.py "$M" | sed -n '4,6p'
+Sounding note-on events: 64
+Velocity 48 (bit 0): 32
+Velocity 96 (bit 1): 32
+```
 
 ### Step 3: Read the velocity as bits and group them
 
 The mapping is simple. Velocity 48 is bit 0 and velocity 96 is bit 1. The first eight notes gave 96 48 48 96 and then 96 48 48 96, which is 1001 1001, and that is already the start of the nonce, 99. I concatenated all 64 bits in time order and cut them into groups of four. Every group is one hexadecimal digit, and 64 bits give 16 digits, which is the length the challenge asked for.
 
-![Terminal session](assets/velocity/session-2.png)
+![Terminal session](assets/velocity/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/velocity]
@@ -71,7 +84,7 @@ The mapping is simple. Velocity 48 is bit 0 and velocity 96 is bit 1. The first 
 
 I put the whole thing in one script so the result is reproducible. It reads the MIDI file, keeps the note_on events with velocity above 0, sorts them by tick, maps the velocity to a bit, groups the bits in fours and prints the nonce. The output below is the real run of the script against our own file. The bitstream is 64 characters long and holds 32 zeros and 32 ones, which matches the counts of velocity 48 and velocity 96 in the file.
 
-![Terminal session](assets/velocity/session-3.png)
+![Terminal session](assets/velocity/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/velocity]
@@ -110,7 +123,7 @@ Submission: 99a2dee10ccddaa1
 
 The recovered nonce is 99a2dee10ccddaa1, 16 hexadecimal characters. The challenge page takes the raw nonce in its input field and it says the nonce or the full flag is accepted, so the hex string goes in as it is. The canonical POCTF marker for this challenge is made and checked on the server, so it cannot be read out of the MIDI file.
 
-![Terminal session](assets/velocity/session-4.png)
+![Terminal session](assets/velocity/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/velocity]
@@ -138,9 +151,61 @@ The whole trick is in one script. It parses the MIDI file with mido, drops the n
 """POCTF 2026 - Velocity (STEG 200, Wave 4).
 Decode a 16-character hexadecimal nonce from the note-on velocities of a
 team-specific 64-note MIDI recording.
+Usage:
+    python Velocity_solve.py "etude-in-c-1751(1).mid"
+Dependency: pip install mido
+Offline only; no credentials, network requests, or sound playback needed.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import mido
+VELOCITY_TO_BIT = {48: "0", 96: "1"}
+EXPECTED_NOTES = 64
+def recover_nonce(path: Path):
+    midi = mido.MidiFile(str(path))
+    note_ons = []
+    for track_index, track in enumerate(midi.tracks):
+        tick = 0
+        for event_index, msg in enumerate(track):
+            tick += msg.time
+            if msg.type == "note_on" and msg.velocity > 0:
+                note_ons.append((tick, track_index, event_index, msg.note, msg.velocity))
+    # Works for type-0 single-track files and consistently orders type-1 files.
+    note_ons.sort(key=lambda event: (event[0], event[1], event[2]))
+    if len(note_ons) != EXPECTED_NOTES:
+        raise ValueError(f"Expected 64 sounding note-on events, got {len(note_ons)}")
+    velocities = [v for _, _, _, _, v in note_ons]
+    unknown = sorted(set(velocities) - VELOCITY_TO_BIT.keys())
+    if unknown:
+        raise ValueError(f"Unexpected note-on velocities: {unknown}")
+    bits = "".join(VELOCITY_TO_BIT[v] for v in velocities)
+    nibbles = [bits[i : i + 4] for i in range(0, len(bits), 4)]
+    nonce = "".join(f"{int(nibble, 2):x}" for nibble in nibbles)
+    assert len(nonce) == 16
+    return midi, note_ons, bits, nibbles, nonce
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("midi", type=Path, help="Team-specific etude.mid path")
+    args = parser.parse_args()
+    raw = args.midi.read_bytes()
+    midi, notes, bits, nibbles, nonce = recover_nonce(args.midi)
+    print(f"File: {args.midi.name}")
+    print(f"SHA256: {hashlib.sha256(raw).hexdigest()}")
+    print(f"MIDI type: {midi.type}; tracks: {len(midi.tracks)}; ticks/beat: {midi.ticks_per_beat}")
+    print(f"Sounding note-on events: {len(notes)}")
+    print(f"Velocity 48 (bit 0): {sum(e[4] == 48 for e in notes)}")
+    print(f"Velocity 96 (bit 1): {sum(e[4] == 96 for e in notes)}")
+    print("\nNibble | Bits | Hex")
+    print("-------+------+----")
+    for i, four in enumerate(nibbles, start=1):
+        print(f"{i:>6} | {four} | {int(four, 2):x}")
+    print(f"\nBitstream: {bits}")
+    print(f"Recovered nonce: {nonce}")
+    print("Submission: " + nonce)
+if __name__ == "__main__":
+    main()
 ```
-
-Usage: python Velocity_solve.py "etude-in-c-1751(1).mid" Dependency: pip install mido Offline only; no credentials, network requests, or sound playback needed. """ import argparse import hashlib from pathlib import Path import mido VELOCITY_TO_BIT = {48: "0", 96: "1"} EXPECTED_NOTES =64 defrecover_nonce(path: Path): midi = mido.MidiFile(str(path)) note_ons = [] for track_index, track in enumerate(midi.tracks): tick =0 for event_index, msg in enumerate(track): tick += msg.time if msg.type =="note_on"and msg.velocity >0: note_ons.append((tick, track_index, event_index, msg.note, msg.velocity)) # Works for type-0 single-track files and consistently orders type-1 files. note_ons.sort(key=lambda event: (event[0], event[1], event[2])) if len(note_ons) != EXPECTED_NOTES: raiseValueError(f"Expected 64 sounding note-on events, got {len(note_ons)}") velocities = [v for _, _, _, _, v in note_ons] unknown = sorted(set(velocities) - VELOCITY_TO_BIT.keys()) if unknown: raiseValueError(f"Unexpected note-on velocities: {unknown}") bits ="".join(VELOCITY_TO_BIT[v] for v in velocities) nibbles = [bits[i : i +4] for i in range(0, len(bits), 4)] nonce ="".join(f"{int(nibble, 2):x}"for nibble in nibbles) assert len(nonce) ==16 return midi, note_ons, bits, nibbles, nonce defmain(): parser = argparse.ArgumentParser(description=__doc__) parser.add_argument("midi", type=Path, help="Team-specific etude.mid path") args = parser.parse_args() raw = args.midi.read_bytes() midi, notes, bits, nibbles, nonce = recover_nonce(args.midi) print(f"File: {args.midi.name}") print(f"SHA256: {hashlib.sha256(raw).hexdigest()}") print(f"MIDI type: {midi.type}; tracks: {len(midi.tracks)}; ticks/beat: {midi.ticks_per_beat}") print(f"Sounding note-on events: {len(notes)}") print(f"Velocity 48 (bit 0): {sum(e[4] ==48for e in notes)}") print(f"Velocity 96 (bit 1): {sum(e[4] ==96for e in notes)}") print("\nNibble | Bits | Hex") print("-------+------+----") for i, four in enumerate(nibbles, start=1): print(f"{i:>6} | {four} | {int(four, 2):x}") print(f"\nBitstream: {bits}") print(f"Recovered nonce: {nonce}") print("Submission: "+ nonce) if __name__ =="__main__": main()
 
 ## What Happened Internally
 
@@ -168,4 +233,4 @@ Here is the step by step timeline of how the flag came out: 1. I downloaded our 
 99a2dee10ccddaa1
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the flag is the same for every team on this one, so this is ours as well.

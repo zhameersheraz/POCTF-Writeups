@@ -5,7 +5,7 @@
 **Wave:** 7  
 **Points:** 135  
 **Flag:** `POCTF{75.2109.5GKZZ4RO5S6HPMNA.CVSLIQWVNUGAOOZAZ4ZPL27DOJ}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -36,9 +36,14 @@ The seal is a long hex literal spread over four lines on the challenge page. I t
 
 ```bash
 ┌──(zham㉳kali)-[~/the-notarys-seal]
+└─$ sed -n '20,25p' solve.py
+SEAL_LINES = [
+    "7e74fc33f9eec5d02a29cf82a56ebc6b20257df2437567cf3f4ba1a78ecc0c318001a353ce7d74c1bda1b786bb150671f094b81ffcd6356a7",
+    "ee18ea2f9465797099a6263c2b6c21d9465a67ec89f179f1869405b29da9cd8e2c940144b64d2f322b0721f77cd4d04548181810b8a26f63e87",
+    "f485e6dd3d110298cd0f0054134997cb9b967311b87103fa96672751c779e56ee691abc50a16fcd75d023605a9cfe35199fd67739d71ab913dc",
+    "9b65",
+]
 ```
-
-└─$ sed -n '20,25p' solve.py SEAL_LINES = [ "7e74fc33f9eec5d02a29cf82a56ebc6b20257df2437567cf3f4ba1a78ecc0c318001a353ce7d74c1bda1b786bb150671f094b81ffcd6356a7", "ee18ea2f9465797099a6263c2b6c21d9465a67ec89f179f1869405b29da9cd8e2c940144b64d2f322b0721f77cd4d04548181810b8a26f63e87", "f485e6dd3d110298cd0f0054134997cb9b967311b87103fa96672751c779e56ee691abc50a16fcd75d023605a9cfe35199fd67739d71ab913dc", "9b65", ]
 
 ### Step 2: Notice the small exponent
 
@@ -70,13 +75,27 @@ document: POCTF{75.2109.5GKZZ4RO5S6HPMNA.CVSLIQWVNUGAOOZAZ4ZPL27DOJ}
 
 ### Step 4: Verify the transcription and the round trip
 
-The checks all passed. The document starts with the right prefix, ends with the closing brace and is entirely printable ASCII. Cubing it back modulo 2 to the 464 reproduces the tail of the seal exactly, and the implied full seal is 347 hex characters, which matches my transcription with nothing missing. That round trip is also the transcription check, because one wrong hex digit anywhere in the low 116 characters would have destroyed the cube root completely. ┌──(zham㉳kali)-[~/the-notarys-seal] └─$ python3 solve.py checks: starts with POCTF{75.2109. : True ends with }                : True all printable ASCII        : True m^3 mod 2^464 == seal tail : True implied full seal: 347 hex chars matches the transcription as a prefix/suffix: True | seal was a high-part transcription with 0 char(s) missing
+The checks all passed. The document starts with the right prefix, ends with the closing brace and is entirely printable ASCII. Cubing it back modulo 2 to the 464 reproduces the tail of the seal exactly, and the implied full seal is 347 hex characters, which matches my transcription with nothing missing. That round trip is also the transcription check, because one wrong hex digit anywhere in the low 116 characters would have destroyed the cube root completely.
+
+![Terminal session](assets/the-notary-s-seal/session-4.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-notarys-seal]
+└─$ python3 solve.py
+checks:
+  starts with POCTF{75.2109. : True
+  ends with }                : True
+  all printable ASCII        : True
+  m^3 mod 2^464 == seal tail : True
+implied full seal: 347 hex chars
+  matches the transcription as a prefix/suffix: True | seal was a high-part transcription with 0 char(s) missing
+```
 
 ### Step 5: Submit
 
 The document is the flag, with a 16 character first body part and a 26 character second one. The page wants the contents of the document verbatim, so I submitted the flag as it is.
 
-![Terminal session](assets/the-notary-s-seal/session-4.png)
+![Terminal session](assets/the-notary-s-seal/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-notarys-seal]
@@ -96,7 +115,61 @@ The Notary's Seal, solve flow
 
 ### Method 1: The Script (automated)
 
-One script does the whole solve. It takes the cube root of the low 116 hex characters of the seal modulo 2 to the 464, then checks the recovered document and cubes it back. """POCTF 2026 - The Notary's Seal (id 75, Cryptography, wave 7). Textbook RSA, e = 3, no padding: c = m^3, so the document is the integer cube root of the seal. The seal is a long hex literal on the challenge page. Because the document is 58 bytes (464 bits) and ends with '}' (odd), the cube map x -> x^3 is a bijection on odd residues mod 2^464, so the document can be recovered from the LOW 116 hex characters of the seal alone: m = (c mod 2^464) ^ (3^-1 mod 2^463)  (mod 2^464) and m < 2^464 makes that the whole document. This is what lets the seal be recovered from a screenshot even though the top of the literal is hard to read: a single wrong hex digit anywhere in the low 116 characters would destroy the result, so a coherent flag is its own verification. """ import os W =r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p75" # transcribed from the challenge page screenshot (four lines of the hex literal) SEAL_LINES = [ "7e74fc33f9eec5d02a29cf82a56ebc6b20257df2437567cf3f4ba1a78ecc0c318001a353ce7d74c1bda1b786bb150671f094b81ffcd6356a7", "ee18ea2f9465797099a6263c2b6c21d9465a67ec89f179f1869405b29da9cd8e2c940144b64d2f322b0721f77cd4d04548181810b8a26f63e87", "f485e6dd3d110298cd0f0054134997cb9b967311b87103fa96672751c779e56ee691abc50a16fcd75d023605a9cfe35199fd67739d71ab913dc", "9b65", ] defmain(): seal ="".join(SEAL_LINES) print("transcribed seal: %d hex chars"% len(seal)) K =464 MOD =1<< K PHI =1<< (K -1) inv3 = pow(3, -1, PHI) low = int(seal[-116:], 16) m = pow(low, inv3, MOD) assert m %2==1, "document must be odd" doc = m.to_bytes(58, "big") print("\ndocument:", doc.decode("utf8", "replace")) print("\nchecks:") print("  starts with POCTF{75.2109. :", doc.startswith(b"POCTF{75.2109.")) print("  ends with }                :", doc.endswith(b"}")) print("  all printable ASCII        :", all(32<= b <127for b in doc)) print("  m^3 mod 2^464 == seal tail :", (m **3) % MOD == low) # the full seal implied by the recovered document true_seal = (m **3) hx ="%x"% true_seal print("\nimplied full seal: %d hex chars"% len(hx)) print(hx) print("  matches the transcription as a prefix/suffix:", hx.endswith(seal[-116:]), "| seal was a high-part transcription with %d char(s) missing" % (len(hx) - len(seal))) with open(os.path.join(W, "result.txt"), "w", encoding="utf8") as f: f.write("document: %s\n"% doc.decode("utf8", "replace")) f.write("seal tail used (116 hex): %s\n"% seal[-116:]) f.write("implied full seal (%d hex): %s\n"% (len(hx), hx)) print("saved", os.path.join(W, "result.txt")) if __name__ =="__main__": main()
+One script does the whole solve. It takes the cube root of the low 116 hex characters of the seal modulo 2 to the 464, then checks the recovered document and cubes it back.
+
+```bash
+"""POCTF 2026 - The Notary's Seal (id 75, Cryptography, wave 7).
+Textbook RSA, e = 3, no padding: c = m^3, so the document is the integer cube root of the seal.
+The seal is a long hex literal on the challenge page. Because the document is 58 bytes (464 bits)
+and ends with '}' (odd), the cube map x -> x^3 is a bijection on odd residues mod 2^464, so the
+document can be recovered from the LOW 116 hex characters of the seal alone:
+    m = (c mod 2^464) ^ (3^-1 mod 2^463)  (mod 2^464)
+and m < 2^464 makes that the whole document. This is what lets the seal be recovered from a
+screenshot even though the top of the literal is hard to read: a single wrong hex digit anywhere in
+the low 116 characters would destroy the result, so a coherent flag is its own verification.
+"""
+import os
+W = r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p75"
+# transcribed from the challenge page screenshot (four lines of the hex literal)
+SEAL_LINES = [
+    "7e74fc33f9eec5d02a29cf82a56ebc6b20257df2437567cf3f4ba1a78ecc0c318001a353ce7d74c1bda1b786bb150671f094b81ffcd6356a7",
+    "ee18ea2f9465797099a6263c2b6c21d9465a67ec89f179f1869405b29da9cd8e2c940144b64d2f322b0721f77cd4d04548181810b8a26f63e87",
+    "f485e6dd3d110298cd0f0054134997cb9b967311b87103fa96672751c779e56ee691abc50a16fcd75d023605a9cfe35199fd67739d71ab913dc",
+    "9b65",
+]
+def main():
+    seal = "".join(SEAL_LINES)
+    print("transcribed seal: %d hex chars" % len(seal))
+    K = 464
+    MOD = 1 << K
+    PHI = 1 << (K - 1)
+    inv3 = pow(3, -1, PHI)
+    low = int(seal[-116:], 16)
+    m = pow(low, inv3, MOD)
+    assert m % 2 == 1, "document must be odd"
+    doc = m.to_bytes(58, "big")
+    print("\ndocument:", doc.decode("utf8", "replace"))
+    print("\nchecks:")
+    print("  starts with POCTF{75.2109. :", doc.startswith(b"POCTF{75.2109."))
+    print("  ends with }                :", doc.endswith(b"}"))
+    print("  all printable ASCII        :", all(32 <= b < 127 for b in doc))
+    print("  m^3 mod 2^464 == seal tail :", (m ** 3) % MOD == low)
+    # the full seal implied by the recovered document
+    true_seal = (m ** 3)
+    hx = "%x" % true_seal
+    print("\nimplied full seal: %d hex chars" % len(hx))
+    print(hx)
+    print("  matches the transcription as a prefix/suffix:",
+          hx.endswith(seal[-116:]), "| seal was a high-part transcription with %d char(s) missing"
+          % (len(hx) - len(seal)))
+    with open(os.path.join(W, "result.txt"), "w", encoding="utf8") as f:
+        f.write("document: %s\n" % doc.decode("utf8", "replace"))
+        f.write("seal tail used (116 hex): %s\n" % seal[-116:])
+        f.write("implied full seal (%d hex): %s\n" % (len(hx), hx))
+    print("saved", os.path.join(W, "result.txt"))
+if __name__ == "__main__":
+    main()
+```
 
 ## What Happened Internally
 
@@ -121,3 +194,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{75.2109.5GKZZ4RO5S6HPMNA.CVSLIQWVNUGAOOZAZ4ZPL27DOJ}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

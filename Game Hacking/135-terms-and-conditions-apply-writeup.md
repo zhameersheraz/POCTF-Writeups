@@ -5,7 +5,7 @@
 **Wave:** 7  
 **Points:** 141  
 **Flag:** `POCTF{135.2109.a8afc6045cc0ee697182a2d9f2d2da6a.RORN7LJIZNIKYEPRJRYYSOOHNL}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -90,23 +90,58 @@ NetworkClient.gdc has the whole thing. There are five routes, /start, /event, /s
 ┌──(zham㉳kali)-[~/terms-and-conditions-apply]
 └─$ python3 gh_gdc.py pck NetworkClient.gdc | grep -E "@5(684|724|904|920|948)"
    @5684   'https://pointeroverflowctf.com'
+   @5724   '/challenges/terms-conditions/game'
+   @5904   '/start'
+   @5920   'X-POCTF-GAME-TOKEN: '
+   @5948   'X-POCTF-TEAM-KEY: '
+└─$ curl -s -X POST https://pointeroverflowctf.com/challenges/terms-conditions/game/start \
+      -H "X-POCTF-GAME-TOKEN: $TOKEN" -H "X-POCTF-TEAM-KEY: $KEY" -d '{}'
+{"ok":true,"round_seconds":300,
+ "session_key":"2a08fda59189e7e82ad74eec748399b575c632e554cd66526017635286a07394",
+ "session_nonce":"6633OLN7R3YDWBZU",
+ "state":{"avoid_heal_zones":true,"flag_issued":false,"game_over":false,"game_over_reason":null,
+          "hp":2147483000,"in_heal_zone":false,"is_enraged":false,"is_invulnerable":true,
+          "terms_violated":0,"time_left":300.0}}
 ```
-
-@5724   '/challenges/terms-conditions/game' @5904   '/start' @5920   'X-POCTF-GAME-TOKEN: ' @5948   'X-POCTF-TEAM-KEY: ' └─$ curl -s -X POST https://pointeroverflowctf.com/challenges/terms-conditions/game/start \ -H "X-POCTF-GAME-TOKEN: $TOKEN" -H "X-POCTF-TEAM-KEY: $KEY" -d '{}' {"ok":true,"round_seconds":300, "session_key":"2a08fda59189e7e82ad74eec748399b575c632e554cd66526017635286a07394", "session_nonce":"6633OLN7R3YDWBZU", "state":{"avoid_heal_zones":true,"flag_issued":false,"game_over":false,"game_over_reason":null, "hp":2147483000,"in_heal_zone":false,"is_enraged":false,"is_invulnerable":true, "terms_violated":0,"time_left":300.0}}
 
 ### Step 5: Sign the events
 
-The event format string in the client is gh04-evt:%s:%d:%s:%s and the four slots are the session nonce, the sequence number, the event type and the event payload serialised as JSON with sorted keys. The HMAC is HMAC SHA-256 over that message, with the session key used as UTF-8 bytes. One detail that cost me a round trip, the JSON has to be compact. With Python's default json.dumps you get a space after the colon and the server answers bad_hmac, because that space is part of what you signed. The body itself is type, data, seq and hmac, and the sequence number has to increase strictly or the server says stale_seq. ┌──(zham㉳kali)-[~/terms-and-conditions-apply] └─$ python3 -c "import json;print(json.dumps({'name':'avoid_heal_zones','value':False},sort_keys=True))" {"name": "avoid_heal_zones", "value": false} └─$ python3 -c "import json;print(json.dumps({'name':'avoid_heal_zones','value':False},sort_keys=True,separators=(',',':')))" {"name":"avoid_heal_zones","value":false}
+The event format string in the client is gh04-evt:%s:%d:%s:%s and the four slots are the session nonce, the sequence number, the event type and the event payload serialised as JSON with sorted keys. The HMAC is HMAC SHA-256 over that message, with the session key used as UTF-8 bytes. One detail that cost me a round trip, the JSON has to be compact. With Python's default json.dumps you get a space after the colon and the server answers bad_hmac, because that space is part of what you signed. The body itself is type, data, seq and hmac, and the sequence number has to increase strictly or the server says stale_seq.
+
+![Terminal session](assets/terms-and-conditions-apply/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/terms-and-conditions-apply]
+└─$ python3 -c "import json;print(json.dumps({'name':'avoid_heal_zones','value':False},sort_keys=True))"
+{"name": "avoid_heal_zones", "value": false}
+└─$ python3 -c "import json;print(json.dumps({'name':'avoid_heal_zones','value':False},sort_keys=True,separators=(',',':')))"
+{"name":"avoid_heal_zones","value":false}
+```
 
 ### Step 6: Play it
 
-Three events in order. Flip the flag that stops the boss avoiding the heal zone, tell the server you are standing in the zone, then tick the heal. A heal of more than 40 is refused as implausible_amount, so it has to be small heals in a row rather than one enormous one. The HP climbs 40 at a time from 2147483000, crosses 2147483647 after 17 ticks, and the server's 32 bit arithmetic hands back -2147483456. The boss is dead by overflow and /finish mints the marker. ┌──(zham㉳kali)-[~/terms-and-conditions-apply] └─$ python3 solve_tca.py flag_flip    -> 200 {"note":"ok","ok":true,"state":{... "avoid_heal_zones":false ...}} entered_zone -> 200 {"note":"ok","ok":true,"state":{... "in_heal_zone":true ...}} heal_tick 1:  hp=2147483040 heal_tick 2:  hp=2147483080 ... heal_tick 16: hp=2147483640 heal_tick 21: hp=-2147483456       <- wrapped /finish -> 200 {"marker":"POCTF{135.2109.a8afc6045cc0ee697182a2d9f2d2da6a.RORN7LJIZNIKYEPRJRYYSOOHNL}","ok":true,"reissue":false}
+Three events in order. Flip the flag that stops the boss avoiding the heal zone, tell the server you are standing in the zone, then tick the heal. A heal of more than 40 is refused as implausible_amount, so it has to be small heals in a row rather than one enormous one. The HP climbs 40 at a time from 2147483000, crosses 2147483647 after 17 ticks, and the server's 32 bit arithmetic hands back -2147483456. The boss is dead by overflow and /finish mints the marker.
+
+![Terminal session](assets/terms-and-conditions-apply/session-6.png)
+
+```bash
+┌──(zham㉳kali)-[~/terms-and-conditions-apply]
+└─$ python3 solve_tca.py
+   flag_flip    -> 200 {"note":"ok","ok":true,"state":{... "avoid_heal_zones":false ...}}
+   entered_zone -> 200 {"note":"ok","ok":true,"state":{... "in_heal_zone":true ...}}
+   heal_tick 1:  hp=2147483040
+   heal_tick 2:  hp=2147483080
+   ...
+   heal_tick 16: hp=2147483640
+   heal_tick 21: hp=-2147483456       <- wrapped
+   /finish -> 200 {"marker":"POCTF{135.2109.a8afc6045cc0ee697182a2d9f2d2da6a.RORN7LJIZNIKYEPRJRYYSOOHNL}","ok":true,"reissue":false}
+```
 
 ### Step 7: Submit
 
 The marker is minted by the game itself and it is the flag for our team. The challenge id in the marker is 135 and the team part is 2109, and the nonce in the middle is the one the instance API returns for this challenge. I ran the whole thing a second time and got the identical marker, and auto-submit answered already_solved, so the solve was recorded.
 
-![Terminal session](assets/terms-and-conditions-apply/session-5.png)
+![Terminal session](assets/terms-and-conditions-apply/session-7.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/terms-and-conditions-apply]
@@ -126,14 +161,98 @@ Terms and Conditions Apply, the overflow kill
 
 ### Method 1: The Script (automated)
 
-The script opens a session, flips avoid_heal_zones, tells the server we are standing in the heal zone, then sends signed heal ticks of 40 each. When the HP crosses 2147483647 the signed 32 bit counter wraps negative, the server ends the fight and /finish hands back the marker. """POCTF 2026 - Terms and Conditions Apply (GH04). The boss is server-side immortal: is_invulnerable, HP is a signed int32 seeded at 2147483000 (647 below INT32_MAX). The heal zone heals the boss, so: 1. /start                       -> session_nonce + session_key 2. flag_flip avoid_heal_zones=false, then entered_zone 3. spam heal_tick {amount:40} until HP wraps past INT32_MAX 4. /finish                      -> the marker Event signing: msg  = "gh04-evt:%s:%d:%s:%s" % [session_nonce, seq, type, json_sorted(data)] hmac = HMAC_SHA256(session_key as UTF-8 bytes, msg) """ import json, ssl, urllib.request, urllib.error, hmac, hashlib, sys BASE ="https://pointeroverflowctf.com" G ="/challenges/terms-conditions/game" W =r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\tca\creds" TOKEN = open(W +r"\game.token").read().strip() TEAMKEY = open(W +r"\team.key").read().strip() ctx = ssl.create_default_context() SESSION = {"nonce": None, "key": None} defreq(path, data=None, method="POST", extra=None): url = BASE + path h = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY, "Content-Type": "application/json"} if SESSION["nonce"]: h["X-GH04-SESSION-NONCE"] = SESSION["nonce"] if extra: h.update(extra) r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method) for k, v in h.items(): r.add_header(k, v) try: with urllib.request.urlopen(r, timeout=30, context=ctx) as resp: return resp.status, resp.read().decode("utf-8", "replace") except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace") exceptExceptionas e: return-1, repr(e) defjdump(d, sep): if sep =="compact": return json.dumps(d, sort_keys=True, separators=(",", ":")) return json.dumps(d, sort_keys=True) defsign(type_, seq, data, sep): msg ="gh04-evt:%s:%d:%s:%s"% (SESSION["nonce"], seq, type_, jdump(data, sep)) mac = hmac.new(SESSION["key"].encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest() return msg, mac SEQ = [0] defevent(type_, data, sep="space"): SEQ[0] +=1 msg, mac = sign(type_, SEQ[0], data, sep) body = {"type": type_, "data": data, "seq": SEQ[0], "hmac": mac} st, b = req(G +"/event", json.dumps(body)) return st, b, msg deftry_session(sep): global SEQ SEQ[0] =0 st, b = req(G +"/start", "{}") if st !=200: print("start failed", st, b); returnFalse j = json.loads(b) SESSION["nonce"] = j["session_nonce"]; SESSION["key"] = j["session_key"] print(f"\n=== json separator: {sep}  nonce={SESSION['nonce']} key={SESSION['key'][:16]}...") print("   state:", j["state"]) st, b, msg = event("flag_flip", {"name": "avoid_heal_zones", "value": False}, sep) print("   flag_flip ->", st, b[:200], "| msg:", msg[:90]) if st !=200: returnFalse st, b, msg = event("entered_zone", {}, sep) print("   entered_zone ->", st, b[:200], "| msg:", msg[:90]) if st !=200: returnFalse returnTrue deffight(sep, nticks=25): for i in range(nticks): st, b, msg = event("heal_tick", {"amount": 40}, sep) if st !=200: print(f"   heal_tick {i} -> {st} {b[:200]}") returnFalse try: j = json.loads(b) exceptException: print("   heal_tick", i, "raw", b[:200]); returnFalse stt = j.get("state") or {} if i <3or i %5==0or stt.get("game_over"): print(f"   heal_tick {i+1}: hp={stt.get('hp')} game_over={stt.get('game_over')} reason={stt.get('game_over_reason')}") if stt.get("game_over"): break st, b = req(G +"/state", "{}") print("   state:", b[:400])
+The script opens a session, flips avoid_heal_zones, tells the server we are standing in the heal zone, then sends signed heal ticks of 40 each. When the HP crosses 2147483647 the signed 32 bit counter wraps negative, the server ends the fight and /finish hands back the marker.
 
 ```bash
-    returnTrue
-deffinish():
-    st, b = req(G +"/finish", "{}")
+"""POCTF 2026 - Terms and Conditions Apply (GH04).
+The boss is server-side immortal: is_invulnerable, HP is a signed int32 seeded
+at 2147483000 (647 below INT32_MAX). The heal zone heals the boss, so:
+  1. /start                       -> session_nonce + session_key
+  2. flag_flip avoid_heal_zones=false, then entered_zone
+  3. spam heal_tick {amount:40} until HP wraps past INT32_MAX
+  4. /finish                      -> the marker
+Event signing:
+  msg  = "gh04-evt:%s:%d:%s:%s" % [session_nonce, seq, type, json_sorted(data)]
+  hmac = HMAC_SHA256(session_key as UTF-8 bytes, msg)
+"""
+import json, ssl, urllib.request, urllib.error, hmac, hashlib, sys
+BASE = "https://pointeroverflowctf.com"
+G = "/challenges/terms-conditions/game"
+W = r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\tca\creds"
+TOKEN = open(W + r"\game.token").read().strip()
+TEAMKEY = open(W + r"\team.key").read().strip()
+ctx = ssl.create_default_context()
+SESSION = {"nonce": None, "key": None}
+def req(path, data=None, method="POST", extra=None):
+    url = BASE + path
+    h = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY,
+         "Content-Type": "application/json"}
+    if SESSION["nonce"]:
+        h["X-GH04-SESSION-NONCE"] = SESSION["nonce"]
+    if extra: h.update(extra)
+    r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method)
+    for k, v in h.items(): r.add_header(k, v)
+    try:
+        with urllib.request.urlopen(r, timeout=30, context=ctx) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return -1, repr(e)
+def jdump(d, sep):
+    if sep == "compact":
+        return json.dumps(d, sort_keys=True, separators=(",", ":"))
+    return json.dumps(d, sort_keys=True)
+def sign(type_, seq, data, sep):
+    msg = "gh04-evt:%s:%d:%s:%s" % (SESSION["nonce"], seq, type_, jdump(data, sep))
+    mac = hmac.new(SESSION["key"].encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+    return msg, mac
+SEQ = [0]
+def event(type_, data, sep="space"):
+    SEQ[0] += 1
+    msg, mac = sign(type_, SEQ[0], data, sep)
+    body = {"type": type_, "data": data, "seq": SEQ[0], "hmac": mac}
+    st, b = req(G + "/event", json.dumps(body))
+    return st, b, msg
+def try_session(sep):
+    global SEQ
+    SEQ[0] = 0
+    st, b = req(G + "/start", "{}")
+    if st != 200:
+        print("start failed", st, b); return False
+    j = json.loads(b)
+    SESSION["nonce"] = j["session_nonce"]; SESSION["key"] = j["session_key"]
+    print(f"\n=== json separator: {sep}  nonce={SESSION['nonce']} key={SESSION['key'][:16]}...")
+    print("   state:", j["state"])
+    st, b, msg = event("flag_flip", {"name": "avoid_heal_zones", "value": False}, sep)
+    print("   flag_flip ->", st, b[:200], "| msg:", msg[:90])
+    if st != 200: return False
+    st, b, msg = event("entered_zone", {}, sep)
+    print("   entered_zone ->", st, b[:200], "| msg:", msg[:90])
+    if st != 200: return False
+    return True
+def fight(sep, nticks=25):
+    for i in range(nticks):
+        st, b, msg = event("heal_tick", {"amount": 40}, sep)
+        if st != 200:
+            print(f"   heal_tick {i} -> {st} {b[:200]}")
+            return False
+        try:
+            j = json.loads(b)
+        except Exception:
+            print("   heal_tick", i, "raw", b[:200]); return False
+        stt = j.get("state") or {}
+        if i < 3 or i % 5 == 0 or stt.get("game_over"):
+            print(f"   heal_tick {i+1}: hp={stt.get('hp')} game_over={stt.get('game_over')} reason={stt.get('game_over_reason')}")
+        if stt.get("game_over"):
+            break
+    st, b = req(G + "/state", "{}")
+    print("   state:", b[:400])
+    return True
+def finish():
+    st, b = req(G + "/finish", "{}")
     print("   /finish ->", st, b[:400])
-    st, b = req(G +"/auto-submit", "{}")
+    st, b = req(G + "/auto-submit", "{}")
     print("   /auto-submit ->", st, b[:400])
 for sep in ("space", "compact"):
     if try_session(sep):
@@ -167,3 +286,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the page. 
 ```bash
 POCTF{135.2109.a8afc6045cc0ee697182a2d9f2d2da6a.RORN7LJIZNIKYEPRJRYYSOOHNL}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

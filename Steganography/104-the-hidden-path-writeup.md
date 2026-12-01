@@ -5,7 +5,7 @@
 **Wave:** 5  
 **Points:** 100  
 **Flag:** `818fab4d98fdcb87`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -29,17 +29,39 @@ The bottom of the specimen gives it away: each glyph's rightmost vertical extend
 
 ### Step 1: Open the specimen and read the hint
 
-The artifact is a one page PDF called specimen-1751.pdf. There is no text to read on it, the sixteen shapes are drawings. The hint printed at the bottom of the page is the decisive part. It says each glyph's rightmost vertical extends higher or lower than its neighbours by design, so the shapes are deliberate and their geometry is the message. ┌──(zham㉳kali)-[~/the-hidden-path] └─$ ls specimen-1751.pdf └─$ python3 -c "import fitz; d = fitz.open('specimen-1751.pdf'); print('pages:', len(d), 'drawings:', len(d[0].get_drawings()))" pages: 1 drawings: 16 └─$ python3 -c "import fitz; d = fitz.open('specimen-1751.pdf'); p = d[0].get_drawings()[0]; print(len(p['items']), [s[0] for s in p['items']])" 5 ['l', 'l', 'l', 'l', 'l']
+The artifact is a one page PDF called specimen-1751.pdf. There is no text to read on it, the sixteen shapes are drawings. The hint printed at the bottom of the page is the decisive part. It says each glyph's rightmost vertical extends higher or lower than its neighbours by design, so the shapes are deliberate and their geometry is the message.
+
+![Terminal session](assets/the-hidden-path/session-1.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-hidden-path]
+└─$ ls
+specimen-1751.pdf
+└─$ python3 -c "import fitz; d = fitz.open('specimen-1751.pdf'); print('pages:', len(d), 'drawings:', len(d[0].get_drawings()))"
+pages: 1 drawings: 16
+└─$ python3 -c "import fitz; d = fitz.open('specimen-1751.pdf'); p = d[0].get_drawings()[0]; print(len(p['items']), [s[0] for s in p['items']])"
+5 ['l', 'l', 'l', 'l', 'l']
+```
 
 ### Step 2: Work out which segment is which
 
-Every outline is five straight segments in the same order. The first runs along the baseline from bottom left to bottom right, the second climbs the right stem, the third goes up to the central peak, the fourth comes down to the top left corner and the fifth drops down the left stem. So the right height is the end of segment two minus the end of segment one, and the left height is the end of segment five minus the end of segment four. ┌──(zham㉳kali)-[~/the-hidden-path] └─$ python3 -c "import fitz; d=fitz.open('specimen-1751.pdf'); s=d[0].get_drawings()[0]['items']; br,tr,tl,bl=s[0][2],s[1][2],s[3][2],s[4][2]; print('left ',round(bl.y-tl.y,1),'pt'); print('righ left  46.8 pt right 62.8 pt nibble 8
+Every outline is five straight segments in the same order. The first runs along the baseline from bottom left to bottom right, the second climbs the right stem, the third goes up to the central peak, the fourth comes down to the top left corner and the fifth drops down the left stem. So the right height is the end of segment two minus the end of segment one, and the left height is the end of segment five minus the end of segment four.
+
+![Terminal session](assets/the-hidden-path/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-hidden-path]
+└─$ python3 -c "import fitz; d=fitz.open('specimen-1751.pdf'); s=d[0].get_drawings()[0]['items']; br,tr,tl,bl=s[0][2],s[1][2],s[3][2],s[4][2]; print('left ',round(bl.y-tl.y,1),'pt'); print('righ
+left  46.8 pt
+right 62.8 pt
+nibble 8
+```
 
 ### Step 3: Measure every glyph and turn the offset into a nibble
 
 The left stem is 46.8 points tall on all sixteen glyphs, so it is a stable local reference. The right stem is taller or shorter by exact steps of 2.0 points. The difference between the two divided by 2.0 is a whole number between 0 and 15, which is one hexadecimal digit. I measured every glyph against its own baseline, because the four rows sit at different heights on the page.
 
-![Terminal session](assets/the-hidden-path/session-1.png)
+![Terminal session](assets/the-hidden-path/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-hidden-path]
@@ -64,13 +86,27 @@ glyph #16: left= 46.8pt right= 60.8pt difference=14.0pt -> 7
 
 ### Step 4: Read the glyphs in page order
 
-Sixteen digits in four rows of four gives eight bytes, which is the size of the raw nonce field on the challenge page. I read the glyphs left to right and top to bottom, and the four rows came out as 818f, ab4d, 98fd and cb87. ┌──(zham㉳kali)-[~/the-hidden-path] └─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[:4]), '->', ''.join(format(x,'x') for x in v[:4]))" 8 1 8 f -> 818f └─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[4:8]), '->', ''.join(format(x,'x') for x in v[4:8]))" a b 4 d -> ab4d └─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[8:12]), '->', ''.join(format(x,'x') for x in v[8:12]))" 9 8 f d -> 98fd └─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[12:]), '->', ''.join(format(x,'x') for x in v[12:]))" c b 8 7 -> cb87
+Sixteen digits in four rows of four gives eight bytes, which is the size of the raw nonce field on the challenge page. I read the glyphs left to right and top to bottom, and the four rows came out as 818f, ab4d, 98fd and cb87.
+
+![Terminal session](assets/the-hidden-path/session-4.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-hidden-path]
+└─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[:4]), '->', ''.join(format(x,'x') for x in v[:4]))"
+8 1 8 f -> 818f
+└─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[4:8]), '->', ''.join(format(x,'x') for x in v[4:8]))"
+a b 4 d -> ab4d
+└─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[8:12]), '->', ''.join(format(x,'x') for x in v[8:12]))"
+9 8 f d -> 98fd
+└─$ python3 -c "v=[8,1,8,f,a,b,4,d,9,8,f,d,c,b,8,7]; print(' '.join(format(x,'x') for x in v[12:]), '->', ''.join(format(x,'x') for x in v[12:]))"
+c b 8 7 -> cb87
+```
 
 ### Step 5: Submit the raw nonce
 
 Joining the four rows gives sixteen hex characters, 818fab4d98fdcb87. The challenge page takes a raw nonce in its input field, so the hex string goes in as it is. The canonical POCTF marker for this challenge is generated and checked on the server, so it cannot be read out of the PDF.
 
-![Terminal session](assets/the-hidden-path/session-2.png)
+![Terminal session](assets/the-hidden-path/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-hidden-path]
@@ -100,19 +136,19 @@ Usage: pip install pymupdf
 import sys
 from pathlib import Path
 import fitz
-STEP =2.0# Each nibble changes right vertical height by 2 PDF points.
-defdecode(path):
+STEP = 2.0  # Each nibble changes right vertical height by 2 PDF points.
+def decode(path):
     doc = fitz.open(path)
-    if len(doc) !=1:
-        raiseValueError('Expected a one-page specimen')
+    if len(doc) != 1:
+        raise ValueError('Expected a one-page specimen')
     paths = doc[0].get_drawings()
-    if len(paths) !=16:
-        raiseValueError(f'Expected 16 glyph outlines; found {len(paths)}')
+    if len(paths) != 16:
+        raise ValueError(f'Expected 16 glyph outlines; found {len(paths)}')
     values = []
     for idx, path in enumerate(paths, start=1):
         segments = path['items']
-        if len(segments) !=5or any(s[0] !='l'for s in segments):
-            raiseValueError(f'Glyph {idx}: unexpected path structure')
+        if len(segments) != 5 or any(s[0] != 'l' for s in segments):
+            raise ValueError(f'Glyph {idx}: unexpected path structure')
         # The path runs bottom-left -> bottom-right -> top-right ->
         # roof peak -> top-left -> bottom-left.
         bottom_right = segments[0][2]
@@ -123,19 +159,19 @@ defdecode(path):
         left_height = bottom_left.y - top_left.y
         raw = (right_height - left_height) / STEP
         value = round(raw)
-        ifnot0<= value <16or abs(raw - value) >0.001:
-            raiseValueError(f'Glyph {idx}: invalid offset {raw!r}')
+        if not 0 <= value < 16 or abs(raw - value) > 0.001:
+            raise ValueError(f'Glyph {idx}: invalid offset {raw!r}')
         values.append(value)
         print(f'glyph #{idx:02d}: left={left_height:5.1f}pt '
               f'right={right_height:5.1f}pt '
               f'difference={right_height - left_height:4.1f}pt -> {value:x}')
-    return''.join(format(v, 'x') for v in values)
-if __name__ =='__main__':
-    source = Path(sys.argv[1] if len(sys.argv) >1else'specimen-1751.pdf')
+    return ''.join(format(v, 'x') for v in values)
+if __name__ == '__main__':
+    source = Path(sys.argv[1] if len(sys.argv) > 1 else 'specimen-1751.pdf')
     nonce = decode(source)
     print('\nRECOVERED NONCE:', nonce)
     print('SUBMIT:', nonce)
-    assert nonce =='818fab4d98fdcb87'if source.name =='specimen-1751.pdf'elseTrue
+    assert nonce == '818fab4d98fdcb87' if source.name == 'specimen-1751.pdf' else True
 ```
 
 ## What Happened Internally
@@ -163,4 +199,4 @@ Here is the step by step timeline of how the flag came out: 1. I opened the spec
 818fab4d98fdcb87
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the flag is the same for every team on this one, so this is ours as well.

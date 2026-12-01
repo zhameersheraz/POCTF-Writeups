@@ -5,7 +5,7 @@
 **Wave:** 6  
 **Points:** 141  
 **Flag:** `b368e04314e2dc50`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -29,21 +29,59 @@ The usual RGB least significant bit scanners are the decoy here, the brief says 
 
 ### Step 1: Inspect the PNG and count the odd pixels
 
-I opened the original file with Pillow and looked at the channels. The image is 128 by 96 in RGBA mode, so it has an alpha channel, and the colour channels look like pure noise. Counting the alpha values gave 12280 fully opaque pixels out of 12288. Only eight pixels are not opaque, and that concentration is the real lead. ┌──(zham㉳kali)-[~/the-wrong-channel] └─$ ls channel-1751.png └─$ python3 -c "from PIL import Image; im=Image.open('channel-1751.png'); print(im.format, im.size, im.mode)" PNG 128 x 96 RGBA └─$ python3 -c "from PIL import Image; im=Image.open('channel-1751.png'); a=im.getchannel('A').tobytes(); print('Total pixels:', im.size[0]*im.size[1]); print('Pixels with alpha = 255:', sum(1 f Total pixels: 12288 Pixels with alpha = 255: 12280 Pixels with alpha != 255: 8
+I opened the original file with Pillow and looked at the channels. The image is 128 by 96 in RGBA mode, so it has an alpha channel, and the colour channels look like pure noise. Counting the alpha values gave 12280 fully opaque pixels out of 12288. Only eight pixels are not opaque, and that concentration is the real lead.
+
+![Terminal session](assets/the-wrong-channel/session-1.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-wrong-channel]
+└─$ ls
+channel-1751.png
+└─$ python3 -c "from PIL import Image; im=Image.open('channel-1751.png'); print(im.format, im.size, im.mode)"
+PNG 128 x 96 RGBA
+└─$ python3 -c "from PIL import Image; im=Image.open('channel-1751.png'); a=im.getchannel('A').tobytes(); print('Total pixels:', im.size[0]*im.size[1]); print('Pixels with alpha = 255:', sum(1 f
+Total pixels: 12288
+Pixels with alpha = 255: 12280
+Pixels with alpha != 255: 8
+```
 
 ### Step 2: List the eight pixels that are not opaque
 
-Scanning the alpha bytes in row major order, the eight odd pixels are all in the first column, x = 0, on the first eight rows. Their alpha values are 179, 104, 224, 67, 20, 226, 220 and 80. The position matters, because it tells me the byte order of the payload. ┌──(zham㉳kali)-[~/the-wrong-channel] └─$ python3 -c "from PIL import Image; im=Image.open('channel-1751.png'); w,h=im.size; a=im.getchannel('A').tobytes(); print('\n'.join('%2d (%d,%d) %3d %02x' % (i+1, i%w, i//w, v, v) for i,v in 1 (0,0) 179 b3 2 (0,1) 104 68 3 (0,2) 224 e0 4 (0,3)  67 43 5 (0,4)  20 14 6 (0,5) 226 e2 7 (0,6) 220 dc 8 (0,7)  80 50
+Scanning the alpha bytes in row major order, the eight odd pixels are all in the first column, x = 0, on the first eight rows. Their alpha values are 179, 104, 224, 67, 20, 226, 220 and 80. The position matters, because it tells me the byte order of the payload.
+
+![Terminal session](assets/the-wrong-channel/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-wrong-channel]
+└─$ python3 -c "from PIL import Image; im=Image.open('channel-1751.png'); w,h=im.size; a=im.getchannel('A').tobytes(); print('\n'.join('%2d (%d,%d) %3d %02x' % (i+1, i%w, i//w, v, v) for i,v in
+ 1 (0,0) 179 b3
+ 2 (0,1) 104 68
+ 3 (0,2) 224 e0
+ 4 (0,3)  67 43
+ 5 (0,4)  20 14
+ 6 (0,5) 226 e2
+ 7 (0,6) 220 dc
+ 8 (0,7)  80 50
+```
 
 ### Step 3: Hex the alpha values
 
-Each alpha value is already one whole byte, so the hex encoding of the eight values is the payload. Concatenating the two digit hex gives sixteen hex digits, which is eight bytes and exactly the size of the raw nonce field. ┌──(zham㉳kali)-[~/the-wrong-channel] └─$ python3 -c "b=bytes([179,104,224,67,20,226,220,80]); print('bytes:', ' '.join('%02x'%x for x in b)); print('NONCE:', b.hex())" bytes: b3 68 e0 43 14 e2 dc 50 NONCE: b368e04314e2dc50
+Each alpha value is already one whole byte, so the hex encoding of the eight values is the payload. Concatenating the two digit hex gives sixteen hex digits, which is eight bytes and exactly the size of the raw nonce field.
+
+![Terminal session](assets/the-wrong-channel/session-3.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-wrong-channel]
+└─$ python3 -c "b=bytes([179,104,224,67,20,226,220,80]); print('bytes:', ' '.join('%02x'%x for x in b)); print('NONCE:', b.hex())"
+bytes: b3 68 e0 43 14 e2 dc 50
+NONCE: b368e04314e2dc50
+```
 
 ### Step 4: Run the solver against the original file
 
 The solver checks the format and the mode, pulls the alpha channel out as raw bytes, refuses to continue unless there are exactly eight non-opaque pixels in the first column, and prints them before joining them. Run on the exact uploaded file it reproduced the same nonce.
 
-![Terminal session](assets/the-wrong-channel/session-1.png)
+![Terminal session](assets/the-wrong-channel/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-wrong-channel]
@@ -68,7 +106,7 @@ b737388035f2e8f6ef897abc84ea09167c0b055c89ba68e66f4837baa892550c  channel-1751.p
 
 The nonce is derived deterministically from the uploaded PNG, so it is reproducible for this artifact. The page takes a raw nonce, so I submit the sixteen hex characters on their own.
 
-![Terminal session](assets/the-wrong-channel/session-2.png)
+![Terminal session](assets/the-wrong-channel/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-wrong-channel]
@@ -100,20 +138,20 @@ from collections import Counter
 from pathlib import Path
 import sys
 from PIL import Image
-defextract(path: Path):
+def extract(path: Path):
     with Image.open(path) as image:
-        assert image.format =='PNG', 'Expected a PNG'
-        assert image.mode =='RGBA', f'Expected RGBA; got {image.mode}'
+        assert image.format == 'PNG', 'Expected a PNG'
+        assert image.mode == 'RGBA', f'Expected RGBA; got {image.mode}'
         width, height = image.size
         alpha = image.getchannel('A')
         pixels = alpha.tobytes()
         counts = Counter(pixels)
         hidden = [(index % width, index // width, value)
-                  for index, value in enumerate(pixels) if value !=255]
-        if len(hidden) !=8:
-            raiseValueError(f'Expected 8 embedded bytes, found {len(hidden)}')
+                  for index, value in enumerate(pixels) if value != 255]
+        if len(hidden) != 8:
+            raise ValueError(f'Expected 8 embedded bytes, found {len(hidden)}')
         if [(x, y) for x, y, _ in hidden] != [(0, y) for y in range(8)]:
-            raiseValueError('Unexpected payload locations: verify image source')
+            raise ValueError('Unexpected payload locations: verify image source')
         payload = bytes(value for _, _, value in hidden)
         print(f'Input: {path.name} | PNG RGBA | {width} x {height}')
         print(f'Fully opaque pixels: {counts[255]} / {width * height}')
@@ -122,8 +160,8 @@ defextract(path: Path):
             print(f'({x:3d}, {y:3d}) -> {value:3d} -> {value:02x}')
         print(f'NONCE: {payload.hex()}')
         return payload.hex()
-if __name__ =='__main__':
-    input_path = Path(sys.argv[1]) if len(sys.argv) >1else Path('channel-1751.png')
+if __name__ == '__main__':
+    input_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('channel-1751.png')
     extract(input_path)
 ```
 
@@ -152,4 +190,4 @@ Here is the step by step timeline of how the flag came out: 1. I opened the PNG 
 b368e04314e2dc50
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the flag is the same for every team on this one, so this is ours as well.

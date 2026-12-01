@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 138  
 **Flag:** `POCTF{48.2109.6d3ba4c6573a401ba2ffd0b0c68db482.B5PAR2MOFWGCY3MBG2NRZRWNNQ}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -106,7 +106,21 @@ The boss room is scenes/game/room03.gdc. It holds 3000, which is the boss HP, an
 
 ### Step 5: Replay the API
 
-So the math the challenge wants you to change is the boss HP of 3000, or to call apply_damage with 999999 on the boss yourself. That is the honest in game route. But look at the request body again, it is {}. The boss HP, the damage numbers and the three rooms are never sent to the server, the server has no idea what you fought. The platform guards POST with CSRF, so I took the nonce over GET, which is exempt. I got the marker, then I ran it a second time and got the same nonce and the same flag. ┌──(zham㉳kali)-[~/health-is-a-social-construct] └─$ python3 gh_mint.py creds 48 cid 48 token POCTF-GAME-2-48-99f4c6e2ec4fcafa767962 team key TEAMKEY48-2109-21C81794C4FD GET /instance -> 200 {"challenge_id":48,"download_count":0,"nonce":"6d3ba4c6573a401ba2ffd0b0c68db482","ok":true,"team_id":2109} nonce: 6d3ba4c6573a401ba2ffd0b0c68db482 POST /complete -> 200 {"challenge_id":48,"marker":"POCTF{48.2109.6d3ba4c6573a401ba2ffd0b0c68db482.B5PAR2MOFWGCY3MBG2NRZRWNNQ}","team_id":2109}
+So the math the challenge wants you to change is the boss HP of 3000, or to call apply_damage with 999999 on the boss yourself. That is the honest in game route. But look at the request body again, it is {}. The boss HP, the damage numbers and the three rooms are never sent to the server, the server has no idea what you fought. The platform guards POST with CSRF, so I took the nonce over GET, which is exempt. I got the marker, then I ran it a second time and got the same nonce and the same flag.
+
+![Terminal session](assets/health-is-a-social-construct/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/health-is-a-social-construct]
+└─$ python3 gh_mint.py creds 48
+cid 48
+token POCTF-GAME-2-48-99f4c6e2ec4fcafa767962
+team key TEAMKEY48-2109-21C81794C4FD
+GET /instance -> 200 {"challenge_id":48,"download_count":0,"nonce":"6d3ba4c6573a401ba2ffd0b0c68db482","ok":true,"team_id":2109}
+nonce: 6d3ba4c6573a401ba2ffd0b0c68db482
+POST /complete -> 200
+{"challenge_id":48,"marker":"POCTF{48.2109.6d3ba4c6573a401ba2ffd0b0c68db482.B5PAR2MOFWGCY3MBG2NRZRWNNQ}","team_id":2109}
+```
 
 ![Health Is a Social Construct](assets/health-is-a-social-construct/figure-1.png)
 
@@ -125,9 +139,50 @@ This is the script that minted the flag. It reads the two credential files, asks
 usage: python gh_mint.py <creds_dir> [cid]
 """
 import json, ssl, urllib.request, urllib.error, re, sys, os
+BASE = "https://pointeroverflowctf.com"
+CREDS = sys.argv[1]
+CID = int(sys.argv[2]) if len(sys.argv) > 2 else None
+TOKEN = open(os.path.join(CREDS, "game.token")).read().strip()
+TEAMKEY = open(os.path.join(CREDS, "team.key")).read().strip()
+if CID is None:
+    CID = int(re.search(r"-(\d+)-", TOKEN).group(1))
+print("cid", CID)
+print("token", TOKEN)
+print("team key", TEAMKEY)
+ctx = ssl.create_default_context()
+jar = []
+def req(url, headers, data=None, method="GET"):
+    r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method)
+    for k, v in headers.items(): r.add_header(k, v)
+    try:
+        with urllib.request.urlopen(r, timeout=30, context=ctx) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return -1, repr(e)
+H = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY,
+     "Content-Type": "application/json", "User-Agent": "Godot Engine (https://godotengine.org)"}
+# 1. nonce
+st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, None, "GET")
+print("\nGET /instance ->", st, body[:400])
+nonce = None
+try: nonce = json.loads(body).get("nonce")
+except Exception: pass
+if not nonce:
+    st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, "{}", "POST")
+    print("POST /instance ->", st, body[:400])
+    try: nonce = json.loads(body).get("nonce")
+    except Exception: pass
+if not nonce:
+    raise SystemExit("no nonce")
+print("nonce:", nonce)
+CH = dict(H); CH["X-POCTF-CHALLENGE-NONCE"] = nonce
+# 2. complete
+st, body = req(f"{BASE}/api/challenges/{CID}/complete", CH, "{}", "POST")
+print("\nPOST /complete ->", st)
+print(body[:1000])
 ```
-
-BASE ="https://pointeroverflowctf.com" CREDS = sys.argv[1] CID = int(sys.argv[2]) if len(sys.argv) >2elseNone TOKEN = open(os.path.join(CREDS, "game.token")).read().strip() TEAMKEY = open(os.path.join(CREDS, "team.key")).read().strip() if CID isNone: CID = int(re.search(r"-(\d+)-", TOKEN).group(1)) print("cid", CID) print("token", TOKEN) print("team key", TEAMKEY) ctx = ssl.create_default_context() jar = [] defreq(url, headers, data=None, method="GET"): r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method) for k, v in headers.items(): r.add_header(k, v) try: with urllib.request.urlopen(r, timeout=30, context=ctx) as resp: return resp.status, resp.read().decode("utf-8", "replace") except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace") exceptExceptionas e: return-1, repr(e) H = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY, "Content-Type": "application/json", "User-Agent": "Godot Engine (https://godotengine.org)"} # 1. nonce st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, None, "GET") print("\nGET /instance ->", st, body[:400]) nonce =None try: nonce = json.loads(body).get("nonce") exceptException: pass ifnot nonce: st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, "{}", "POST") print("POST /instance ->", st, body[:400]) try: nonce = json.loads(body).get("nonce") exceptException: pass ifnot nonce: raiseSystemExit("no nonce") print("nonce:", nonce) CH = dict(H); CH["X-POCTF-CHALLENGE-NONCE"] = nonce # 2. complete st, body = req(f"{BASE}/api/challenges/{CID}/complete", CH, "{}", "POST") print("\nPOST /complete ->", st) print(body[:1000])
 
 ## What Happened Internally
 
@@ -153,3 +208,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{48.2109.6d3ba4c6573a401ba2ffd0b0c68db482.B5PAR2MOFWGCY3MBG2NRZRWNNQ}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

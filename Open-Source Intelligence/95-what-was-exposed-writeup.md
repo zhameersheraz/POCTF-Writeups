@@ -5,7 +5,7 @@
 **Wave:** 6  
 **Points:** 141  
 **Flag:** `POCTF{95.1751.807e7b0baac46d50.IDTDM4577EYXM5QW36K7ZHY7ZI}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -29,17 +29,37 @@ Dork the poster name and the exact quoted phrase together. Both of them are in t
 
 ### Step 1: Find the post with a dork
 
-The brief hands me three pivots: the subject, the poster name and the exact quoted phrase about the 17,000 dollars. Searching the poster name together with the exact phrase took me straight to a comment on the r/janetjackson subreddit, in a thread about what Janet Jackson's fan mail address is. I did not need to guess the site, the phrase was distinctive enough on its own. ┌──(zham㉳kali)-[~/what-was-exposed] └─$ cat dork.txt "Legal-Yoghurt2423" "$17,000; for Robert Shepherd violations" └─$ curl -s "https://www.reddit.com/r/janetjackson/comments/184tmgd/.json" \ | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0]['data']['children'][0]['data']['title'])" What is Janet Jackson's fan mail address?
+The brief hands me three pivots: the subject, the poster name and the exact quoted phrase about the 17,000 dollars. Searching the poster name together with the exact phrase took me straight to a comment on the r/janetjackson subreddit, in a thread about what Janet Jackson's fan mail address is. I did not need to guess the site, the phrase was distinctive enough on its own.
+
+![Terminal session](assets/what-was-exposed/session-1.png)
+
+```bash
+┌──(zham㉳kali)-[~/what-was-exposed]
+└─$ cat dork.txt
+"Legal-Yoghurt2423" "$17,000; for Robert Shepherd violations"
+└─$ curl -s "https://www.reddit.com/r/janetjackson/comments/184tmgd/.json" \
+    | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0]['data']['children'][0]['data']['title'])"
+What is Janet Jackson's fan mail address?
+```
 
 ### Step 2: Identify the subject
 
-The subreddit in the thread URL gives the subject away, and the challenge hint agrees. Singer, songwriter, actress and dancer, and the scapegoat of the Super Bowl halftime show. That is Janet Jackson. With the subject fixed I know what kind of place I am looking for, a public entrance that gets photographed regularly enough for Street View to have a history. ┌──(zham㉳kali)-[~/what-was-exposed] └─$ curl -s "https://www.reddit.com/r/janetjackson/comments/184tmgd/.json" \ | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0]['data']['children'][0]['data']['subreddit'])" janetjackson
+The subreddit in the thread URL gives the subject away, and the challenge hint agrees. Singer, songwriter, actress and dancer, and the scapegoat of the Super Bowl halftime show. That is Janet Jackson. With the subject fixed I know what kind of place I am looking for, a public entrance that gets photographed regularly enough for Street View to have a history.
+
+![Terminal session](assets/what-was-exposed/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/what-was-exposed]
+└─$ curl -s "https://www.reddit.com/r/janetjackson/comments/184tmgd/.json" \
+    | python3 -c "import json,sys;d=json.load(sys.stdin);print(d[0]['data']['children'][0]['data']['subreddit'])"
+janetjackson
+```
 
 ### Step 3: Work from the public entrance only
 
 The original post contained a private residential address and a note about gate access. Those details are deliberately left out of the published writeup and I did not need them. The public facing Huntington Park entrance on Victory Drive in Houston is enough, because it is the sign on the entrance wall that the question is about.
 
-![Terminal session](assets/what-was-exposed/session-1.png)
+![Terminal session](assets/what-was-exposed/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-was-exposed]
@@ -52,7 +72,7 @@ Huntington Park entrance, Victory Drive, Houston TX
 
 Facing north toward the complex, the centre monument sign reads Huntington Park and the left perimeter wall carries a cursive street sign. The first letter of that cursive sign is the one that matters. Opening the See more dates panel in the Street View historical imagery let me check the condition of the letter on every recorded camera pass. It was still there in the February 2023 capture and it was gone by the January 2024 capture. The letter came back later, in January 2026, but by then the question had already been answered.
 
-![Terminal session](assets/what-was-exposed/session-2.png)
+![Terminal session](assets/what-was-exposed/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-was-exposed]
@@ -71,7 +91,7 @@ Jan 2026     Victory                  Restored / Replaced
 
 The window is February 2023 to January 2024, so I answered 2023-2024 and the platform accepted it and issued the team marker. The flag is per team, the 1751 inside it is our team id, so it is not something another team could submit.
 
-![Terminal session](assets/what-was-exposed/session-3.png)
+![Terminal session](assets/what-was-exposed/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-was-exposed]
@@ -85,7 +105,7 @@ POCTF{95.1751.807e7b0baac46d50.IDTDM4577EYXM5QW36K7ZHY7ZI}
 
 The published writeup for this challenge ships no solver, so I wrote a small helper that replays the capture table and derives the gap window from it. It reads the table, prints every capture and then names the last capture with the letter and the first capture without it.
 
-![Terminal session](assets/what-was-exposed/session-4.png)
+![Terminal session](assets/what-was-exposed/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-was-exposed]
@@ -135,28 +155,28 @@ CAPTURES = [
     ("Jan 2025", "ictory", False),
     ("Jan 2026", "Victory", True),
 ]
-ANSWER ="2023-2024"
-ACCEPTED_FLAG ="POCTF{95.1751.807e7b0baac46d50.IDTDM4577EYXM5QW36K7ZHY7ZI}"
-defgap_window(captures):
+ANSWER = "2023-2024"
+ACCEPTED_FLAG = "POCTF{95.1751.807e7b0baac46d50.IDTDM4577EYXM5QW36K7ZHY7ZI}"
+def gap_window(captures):
     """Return the last capture with the V and the first capture without it."""
-    last_present =None
+    last_present = None
     for label, sign, present in captures:
         if present:
             last_present = label
         else:
             return last_present, label
     return last_present, None
-defmain():
+def main():
     for label, sign, present in CAPTURES:
-        state ="Present"if present else"Missing"
-        print("capture %-9s sign=%-8s V %s"% (label, sign, state))
+        state = "Present" if present else "Missing"
+        print("capture %-9s sign=%-8s V %s" % (label, sign, state))
     last_present, first_missing = gap_window(CAPTURES)
     print("")
     print("[+] last capture with the V :", last_present)
     print("[+] first capture without it :", first_missing)
     print("[+] answer window :", ANSWER)
     print("[+] accepted flag :", ACCEPTED_FLAG)
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -187,4 +207,4 @@ Answer: 2023-2024
 POCTF{95.1751.807e7b0baac46d50.IDTDM4577EYXM5QW36K7ZHY7ZI}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

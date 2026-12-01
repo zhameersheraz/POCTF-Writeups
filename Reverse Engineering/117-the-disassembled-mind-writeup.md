@@ -5,7 +5,7 @@
 **Wave:** 2  
 **Points:** 118  
 **Flag:** `POCTF{117.2109.FWBNAJJAGEQNYMI6.2A562YIVT42QJBW7NCWUMKECI3}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -66,13 +66,41 @@ co_consts  :
 
 ### Step 3: Read check back into Python
 
-The bytecode is a loop that XORs three of the five constants byte by byte into a buffer, then compares that buffer against the input. The other two constants are stored into locals that are never read. That is the decoy line from the briefing: they belong to no memory the specimen ever accessed. ┌──(zham㉳kali)-[~/the-disassembled-mind] └─$ python3 dis_it.py === code object: check (argcount=1) === co_varnames: ('user_input', 'enc1', '_a', 'enc2', 'key2', '_b', 'n', 'computed', 'i', 'expected', 'given') 6           LOAD_CONST               1 (b'\xcf\xd5\x5b\x96I\xf4_') STORE_FAST               1 (enc1) 8           LOAD_CONST               3 (b'A\xc6n2\x0f\xb5\xde~') STORE_FAST               3 (enc2) 14           LOAD_FAST_LOAD_FAST     24 (enc1, i) BINARY_SUBSCR LOAD_FAST_LOAD_FAST     56 (enc2, i) BINARY_SUBSCR BINARY_OP               12 (^) LOAD_FAST_LOAD_FAST     72 (key2, i) BINARY_SUBSCR BINARY_OP               12 (^)
+The bytecode is a loop that XORs three of the five constants byte by byte into a buffer, then compares that buffer against the input. The other two constants are stored into locals that are never read. That is the decoy line from the briefing: they belong to no memory the specimen ever accessed.
+
+![Terminal session](assets/the-disassembled-mind/session-3.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-disassembled-mind]
+└─$ python3 dis_it.py
+=== code object: check (argcount=1) ===
+co_varnames: ('user_input', 'enc1', '_a', 'enc2', 'key2', '_b', 'n', 'computed', 'i', 'expected', 'given')
+  6           LOAD_CONST               1 (b'\xcf\xd5\x5b\x96I\xf4_')
+              STORE_FAST               1 (enc1)
+  8           LOAD_CONST               3 (b'A\xc6n2\x0f\xb5\xde~')
+              STORE_FAST               3 (enc2)
+ 14           LOAD_FAST_LOAD_FAST     24 (enc1, i)
+              BINARY_SUBSCR
+              LOAD_FAST_LOAD_FAST     56 (enc2, i)
+              BINARY_SUBSCR
+              BINARY_OP               12 (^)
+              LOAD_FAST_LOAD_FAST     72 (key2, i)
+              BINARY_SUBSCR
+              BINARY_OP               12 (^)
+```
 
 ### Step 4: Let the bytecode pick the live constants
 
-Rather than trust my eye on the opcode names I let the bytecode decide. A local is live if some instruction reads it, and LOAD_FAST_LOAD_FAST reads two at once with the argument packed as (first << 4) | second. Decoding that is the whole trick: argument 56 means enc2 and i, because enc2 is local 3 and i is local 8, so (3 << 4) | 8 is 56. The analysis comes out with three live constants and two dead. ┌──(zham㉳kali)-[~/the-disassembled-mind] └─$ python3 solve.py locals that are read: ['user_input', 'enc1', 'enc2', 'key2', 'n', 'computed', 'i', 'expected', 'given'] LIVE (stored into a local that is later read): enc1   len=59 cf78645b9649f45f8ed5b1ad...
+Rather than trust my eye on the opcode names I let the bytecode decide. A local is live if some instruction reads it, and LOAD_FAST_LOAD_FAST reads two at once with the argument packed as (first << 4) | second. Decoding that is the whole trick: argument 56 means enc2 and i, because enc2 is local 3 and i is local 8, so (3 << 4) | 8 is 56. The analysis comes out with three live constants and two dead.
+
+![Terminal session](assets/the-disassembled-mind/session-4.png)
 
 ```bash
+┌──(zham㉳kali)-[~/the-disassembled-mind]
+└─$ python3 solve.py
+locals that are read: ['user_input', 'enc1', 'enc2', 'key2', 'n', 'computed', 'i', 'expected', 'given']
+LIVE (stored into a local that is later read):
+   enc1   len=59 cf78645b9649f45f8ed5b1ad...
    enc2   len=59 41c66e320fb5de7e180d0d52...
    key2   len=59 def1493ddf871b10a1f68ece...
 DEAD (stored, never read):
@@ -82,7 +110,21 @@ DEAD (stored, never read):
 
 ### Step 5: Chain-XOR and let the module verify
 
-XORing the three live constants gives a 59 byte string that decodes to ASCII. The module is an oracle, so it can prove the answer on its own: the right string gets Correct. and a control string gets Wrong. That rules out a lucky read of the constants. ┌──(zham㉳kali)-[~/the-disassembled-mind] └─$ python3 solve.py XOR result (hex)  : 504f4354467b3131372e323130392e4657424e414a4a414745514e594d49362e3241353632594956543432514a4257374e4357554d4b454349337d XOR result (ascii): POCTF{117.2109.FWBNAJJAGEQNYMI6.2A562YIVT42QJBW7NCWUMKECI3} length: 59 └─$ python program.pyc "POCTF{117.2109.FWBNAJJAGEQNYMI6.2A562YIVT42QJBW7NCWUMKECI3}" stdout: Correct. rc    : 0 control (wrong guess) stdout: Wrong.
+XORing the three live constants gives a 59 byte string that decodes to ASCII. The module is an oracle, so it can prove the answer on its own: the right string gets Correct. and a control string gets Wrong. That rules out a lucky read of the constants.
+
+![Terminal session](assets/the-disassembled-mind/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-disassembled-mind]
+└─$ python3 solve.py
+XOR result (hex)  : 504f4354467b3131372e323130392e4657424e414a4a414745514e594d49362e3241353632594956543432514a4257374e4357554d4b454349337d
+XOR result (ascii): POCTF{117.2109.FWBNAJJAGEQNYMI6.2A562YIVT42QJBW7NCWUMKECI3}
+length: 59
+└─$ python program.pyc "POCTF{117.2109.FWBNAJJAGEQNYMI6.2A562YIVT42QJBW7NCWUMKECI3}"
+  stdout: Correct.
+  rc    : 0
+control (wrong guess) stdout: Wrong.
+```
 
 ![The Disassembled Mind](assets/the-disassembled-mind/figure-1.png)
 
@@ -94,23 +136,28 @@ The Disassembled Mind, from pyc to flag
 
 ### Method 1: The Script (automated)
 
-The script loads the module, works out which constants are actually read by decoding the fused opcodes, XORs the three live ones and then runs the module to confirm the answer. import marshal, os, subprocess, sys, dis W =r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\mind" data = open(os.path.join(W, "program.pyc"), "rb").read() code = marshal.loads(data[16:]) func = next(k for k in code.co_consts
+The script loads the module, works out which constants are actually read by decoding the fused opcodes, XORs the three live ones and then runs the module to confirm the answer.
 
 ```bash
-            if hasattr(k, "co_code") and k.co_name =="check")
+import marshal, os, subprocess, sys, dis
+W = r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\mind"
+data = open(os.path.join(W, "program.pyc"), "rb").read()
+code = marshal.loads(data[16:])
+func = next(k for k in code.co_consts
+            if hasattr(k, "co_code") and k.co_name == "check")
 consts = list(func.co_consts)
 varnames = func.co_varnames
 ins = list(dis.get_instructions(func))
-deflocals_read(i):
+def locals_read(i):
     """Local variable indices read by instruction i."""
     op, a = i.opname, i.arg
-    if op =="LOAD_FAST":
+    if op == "LOAD_FAST":
         return [a]
-    if op =="LOAD_FAST_LOAD_FAST":
-        return [a >>4, a &0xF]
-    if op =="LOAD_FAST_LOAD_FAST_STORE_FAST":
-        return [a >>8, (a >>4) &0xF, a &0xF]
-    if op =="LOAD_FAST_CHECK":
+    if op == "LOAD_FAST_LOAD_FAST":
+        return [a >> 4, a & 0xF]
+    if op == "LOAD_FAST_LOAD_FAST_STORE_FAST":
+        return [a >> 8, (a >> 4) & 0xF, a & 0xF]
+    if op == "LOAD_FAST_CHECK":
         return [a]
     return []
 read_idx = set()
@@ -120,12 +167,12 @@ print("locals that are read:", [varnames[x] for x in sorted(read_idx)])
 # pair each LOAD_CONST with the STORE_FAST that immediately follows it
 stored = {}
 for n, i in enumerate(ins):
-    if i.opname =="LOAD_CONST"and n +1< len(ins) \
-            and ins[n +1].opname =="STORE_FAST":
-        stored[varnames[ins[n +1].arg]] = i.argval
+    if i.opname == "LOAD_CONST" and n + 1 < len(ins) \
+            and ins[n + 1].opname == "STORE_FAST":
+        stored[varnames[ins[n + 1].arg]] = i.argval
 live, dead = [], []
 for name, val in stored.items():
-    ifnot isinstance(val, bytes):
+    if not isinstance(val, bytes):
         continue
     idx = varnames.index(name)
     (live if idx in read_idx else dead).append((name, val))
@@ -135,8 +182,8 @@ for name, v in live:
 print("DEAD (stored, never read):")
 for name, v in dead:
     print(f"   {name:6s} len={len(v)} {v[:12].hex()}...")
-assert len(live) ==3, f"expected 3 live constants, got {len(live)}"
-assert len(dead) ==2, f"expected 2 dead constants, got {len(dead)}"
+assert len(live) == 3, f"expected 3 live constants, got {len(live)}"
+assert len(dead) == 2, f"expected 2 dead constants, got {len(dead)}"
 n = len(live[0][1])
 assert all(len(v) == n for _, v in live), "length mismatch"
 out = bytes(live[0][1][i] ^ live[1][1][i] ^ live[2][1][i] for i in range(n))
@@ -178,3 +225,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{117.2109.FWBNAJJAGEQNYMI6.2A562YIVT42QJBW7NCWUMKECI3}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

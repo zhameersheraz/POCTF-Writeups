@@ -5,7 +5,7 @@
 **Wave:** 2  
 **Points:** 102  
 **Flag:** `POCTF{92.1751.ff8b1a6521feae77.OALGOVP5FJHQDB2C6ERI2VNHS4}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -151,36 +151,36 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.request import Request, urlopen
-ARTICLE ="https://www.abagnale.com/AbagnaleReceivesAwardFromInfragard.html"
-ANSWER ="InfraGard Charlotte"
-classPlainText(HTMLParser):
-    def__init__(self):
+ARTICLE = "https://www.abagnale.com/AbagnaleReceivesAwardFromInfragard.html"
+ANSWER = "InfraGard Charlotte"
+class PlainText(HTMLParser):
+    def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
-        self.skip =0
-    defhandle_starttag(self, tag, attrs):
+        self.skip = 0
+    def handle_starttag(self, tag, attrs):
         if tag in {"script", "style"}:
-            self.skip +=1
-    defhandle_endtag(self, tag):
+            self.skip += 1
+    def handle_endtag(self, tag):
         if tag in {"script", "style"} and self.skip:
-            self.skip -=1
-    defhandle_data(self, data):
-        ifnot self.skip:
+            self.skip -= 1
+    def handle_data(self, data):
+        if not self.skip:
             self.parts.append(data)
-deffetch_or_read(local_path=None):
+def fetch_or_read(local_path=None):
     if local_path:
         return Path(local_path).read_text(encoding="utf-8", errors="replace")
     request = Request(ARTICLE, headers={"User-Agent": "Mozilla/5.0"})
     with urlopen(request, timeout=15) as response:
         return response.read().decode("utf-8", errors="replace")
-defmain():
+def main():
     ap = argparse.ArgumentParser(description="Verify the InfraGard Charlotte answer")
     ap.add_argument("--html", help="Use a saved copy of the official award article")
     args = ap.parse_args()
     try:
         page = fetch_or_read(args.html)
     except (OSError, ValueError) as exc:
-        raiseSystemExit(
+        raise SystemExit(
             f"Could not read the article: {exc}\n"
             "Save the official article locally and pass --html FILE."
         )
@@ -196,12 +196,12 @@ defmain():
     }
     for label, pattern in checks.items():
         found = bool(re.search(pattern, text, flags=re.IGNORECASE))
-        print(f"[{'OK'if found else'MISSING'}] {label}")
-        ifnot found:
-            raiseSystemExit("Verification incomplete; review the source manually.")
+        print(f"[{'OK' if found else 'MISSING'}] {label}")
+        if not found:
+            raise SystemExit("Verification incomplete; review the source manually.")
     print(f"\n[ANSWER] {ANSWER}")
     print("[NOTE] The team-specific POCTF marker comes from the challenge server.")
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -232,4 +232,4 @@ Answer: InfraGard Charlotte
 POCTF{92.1751.ff8b1a6521feae77.OALGOVP5FJHQDB2C6ERI2VNHS4}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

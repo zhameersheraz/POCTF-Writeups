@@ -5,7 +5,7 @@
 **Wave:** 1  
 **Points:** 122  
 **Flag:** `BFRLNIWAQTZKY5D2`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -82,13 +82,27 @@ XOR key = dcc389db68cb4ab0
 
 ### Step 4: Walk the record format
 
-With the right key the body is plain text plus a few binary fields. The player record comes first, then the stats, then the inventory: a 16 bit count, and for each item a tag, two attributes, a one byte name length, the name, a 16 bit description length and the description. After the inventory come the journal records and a location record. ┌──(zham㉳kali)-[~/excavation] └─$ python3 dumpfmt.py team_2109.sav inventory count = 16 [ 0] idx=0  attr=0x03 attr=0x11  'Blackbone flute'        desc='Two notes. Neither is played by air.' [ 1] idx=1  attr=0x03 attr=0x11  'Fox ...' ... journal records: S<session>D<day> ... 'Something in the reliquary is speaking to me. I notice its voice most in the items I've collected in a particular order. First things first, I think.'
+With the right key the body is plain text plus a few binary fields. The player record comes first, then the stats, then the inventory: a 16 bit count, and for each item a tag, two attributes, a one byte name length, the name, a 16 bit description length and the description. After the inventory come the journal records and a location record.
+
+![Terminal session](assets/excavation/session-4.png)
+
+```bash
+┌──(zham㉳kali)-[~/excavation]
+└─$ python3 dumpfmt.py team_2109.sav
+inventory count = 16
+  [ 0] idx=0  attr=0x03 attr=0x11  'Blackbone flute'        desc='Two notes. Neither is played by air.'
+  [ 1] idx=1  attr=0x03 attr=0x11  'Fox ...'
+  ...
+journal records:
+  S<session>D<day> ... 'Something in the reliquary is speaking to me. I notice its voice
+  most in the items I've collected in a particular order. First things first, I think.'
+```
 
 ### Step 5: Take the first letter of each item
 
 The journal gives the rule: the voice is in the items, in the order they were collected, first things first. So the token is the first letter of each item name in stored order. The three reference saves are the proof, their acrostics come out as TORCH, SILVERMOON and NIGHTENDSSOON. On our team save the same operation gives sixteen characters, all inside the base32 alphabet.
 
-![Terminal session](assets/excavation/session-4.png)
+![Terminal session](assets/excavation/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/excavation]
@@ -125,7 +139,7 @@ import struct
 import sys
 from pathlib import Path
 MAGIC = bytes.fromhex('9ee1c721')
-KEY_PERIOD =8
+KEY_PERIOD = 8
 CRIBS = [b'Talcum-stained token', b'Rusted spirit-medallion']
 FILES = {
     'sample1.sav': '9fd3468039032887',
@@ -133,63 +147,63 @@ FILES = {
     'sample3.sav': 'c60923c8fcd79018',
     'team_2109.sav': None,   # derived at runtime
 }
-definventory_from_plaintext(data):
-    if len(data) <40or data[0] !=1:
-        raiseValueError('Invalid player record')
+def inventory_from_plaintext(data):
+    if len(data) < 40 or data[0] != 1:
+        raise ValueError('Invalid player record')
     level = struct.unpack_from('<I', data, 1)[0]
     name_size = data[5]
-    ifnot1<= name_size <=64or level >500:
-        raiseValueError('Unreasonable player header')
-    name = data[6:6+ name_size].decode('utf-8')
-    ifnot name.isprintable():
-        raiseValueError('Player name has control chars')
-    first_possible =6+ name_size
-    for start in range(first_possible, min(first_possible +96, len(data) -8)):
+    if not 1 <= name_size <= 64 or level > 500:
+        raise ValueError('Unreasonable player header')
+    name = data[6:6 + name_size].decode('utf-8')
+    if not name.isprintable():
+        raise ValueError('Player name has control chars')
+    first_possible = 6 + name_size
+    for start in range(first_possible, min(first_possible + 96, len(data) - 8)):
         count = struct.unpack_from('<H', data, start)[0]
-        ifnot1<= count <=64:
+        if not 1 <= count <= 64:
             continue
-        pos = start +2
+        pos = start + 2
         items = []
         try:
             for expected_idx in range(count):
-                if pos +5> len(data) or data[pos] !=0x10:
-                    raiseValueError('Wrong record tag')
-                if data[pos +1] != expected_idx:
-                    raiseValueError('Nonsequential inventory entry')
-                name_len = data[pos +4]
-                ifnot1<= name_len <=80:
-                    raiseValueError('Bad item name length')
-                pos +=5
+                if pos + 5 > len(data) or data[pos] != 0x10:
+                    raise ValueError('Wrong record tag')
+                if data[pos + 1] != expected_idx:
+                    raise ValueError('Nonsequential inventory entry')
+                name_len = data[pos + 4]
+                if not 1 <= name_len <= 80:
+                    raise ValueError('Bad item name length')
+                pos += 5
                 item_name = data[pos:pos + name_len].decode('utf-8')
-                if len(item_name.encode()) != name_len ornot item_name.isprintable():
-                    raiseValueError('Invalid UTF-8 item name')
+                if len(item_name.encode()) != name_len or not item_name.isprintable():
+                    raise ValueError('Invalid UTF-8 item name')
                 pos += name_len
-                if pos +2> len(data):
-                    raiseValueError('Missing description size')
+                if pos + 2 > len(data):
+                    raise ValueError('Missing description size')
                 description_size = struct.unpack_from('<H', data, pos)[0]
-                pos +=2
-                if description_size >512or pos + description_size > len(data):
-                    raiseValueError('Invalid description size')
+                pos += 2
+                if description_size > 512 or pos + description_size > len(data):
+                    raise ValueError('Invalid description size')
                 data[pos:pos + description_size].decode('utf-8')
                 pos += description_size
                 items.append(item_name)
         except (ValueError, UnicodeDecodeError, struct.error):
             continue
         return level, name, start, items
-    raiseValueError('Could not locate a valid inventory')
-defdiscover_key(ciphertext):
+    raise ValueError('Could not locate a valid inventory')
+def discover_key(ciphertext):
     for crib in CRIBS:
-        for start in range(len(ciphertext) - len(crib) +1):
+        for start in range(len(ciphertext) - len(crib) + 1):
             key = [None] * KEY_PERIOD
-            ok =True
+            ok = True
             for offset, pb in enumerate(crib):
                 i = (start + offset) % KEY_PERIOD
                 kb = ciphertext[start + offset] ^ pb
-                if key[i] isnotNoneand key[i] != kb:
-                    ok =False
+                if key[i] is not None and key[i] != kb:
+                    ok = False
                     break
                 key[i] = kb
-            ifnot ok or any(x isNonefor x in key):
+            if not ok or any(x is None for x in key):
                 continue
             key = bytes(key)
             plain = bytes(b ^ key[i % KEY_PERIOD] for i, b in enumerate(ciphertext))
@@ -198,8 +212,8 @@ defdiscover_key(ciphertext):
             except (ValueError, UnicodeDecodeError, struct.error):
                 continue
             return key, plain, details
-    raiseValueError('No valid XOR key found')
-defsolve(path):
+    raise ValueError('No valid XOR key found')
+def solve(path):
     content = Path(path).read_bytes()
     assert content[:4] == MAGIC, 'bad magic'
     version, subtype, size = struct.unpack_from('<HHI', content, 4)
@@ -209,10 +223,10 @@ defsolve(path):
     print(f'Player: {name} | Level: {level} | Items: {len(items)} | inv offset {offset}')
     for i, it in enumerate(items, 1):
         print(f'  {i:02d}. {it!r:<46} => {it[0].upper()}')
-    initials =''.join(it[0].upper() for it in items)
+    initials = ''.join(it[0].upper() for it in items)
     print(f'INVENTORY INITIALS: {initials}   (len {len(initials)})')
     return key, plain, items, initials
-if __name__ =='__main__':
+if __name__ == '__main__':
     args = sys.argv[1:] or list(FILES)
     out = {}
     for p in args:
@@ -221,7 +235,7 @@ if __name__ =='__main__':
     print('\n=== summary ===')
     for p, (k, pl, items, ini) in out.items():
         print(f'{p:<16} key={k.hex()}  initials={ini}')
-    if'team_2109.sav'in out:
+    if 'team_2109.sav' in out:
         k, pl, items, ini = out['team_2109.sav']
         print(f'\nTEAM 2109 TOKEN: {ini}')
         print('trailing 16 bytes (decrypted):', pl[-16:].hex(' '))
@@ -249,3 +263,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 BFRLNIWAQTZKY5D2
 ```
+
+the flag is the same for every team on this one, so this is ours as well.

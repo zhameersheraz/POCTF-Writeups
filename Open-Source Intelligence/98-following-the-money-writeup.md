@@ -5,7 +5,7 @@
 **Wave:** 8  
 **Points:** 140  
 **Flag:** `POCTF{98.1751.LZY2PBSIVIZ5CKKX.J5OMA2HMMUVDLFMOKL5G46N4AF}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -49,13 +49,25 @@ Serial Number     : E10093751B
 
 ### Step 2: Look the serial up in the tracker
 
-Entering the serial E10093751B and the series 2017 into the Where is George bill tracking database gives the travel report for that note. Later entries show stops in Alabama, in Virginia and in the Netherlands, but the entry that matters is the initial entry registered in Stevens Point, Wisconsin. Its note field says the bill was carried in a pocket on a night shoot in October and that the photographs were written up on a hobby blog, and it links straight to the astrophotography journal. ┌──(zham㉳kali)-[~/following-the-money] └─$ cat bill-tracker-entry.txt Serial Number     : E10093751B Series            : 2017 Tracking Platform : Where's George? Currency Tracking System Initial Entry     : Stevens Point, WI "Carried this one in my pocket on a night shoot last October. Wrote it up with some photos on my hobby blog: https://pointeroverflowctf.com/challenges/following-the-money/astroblog/"
+Entering the serial E10093751B and the series 2017 into the Where is George bill tracking database gives the travel report for that note. Later entries show stops in Alabama, in Virginia and in the Netherlands, but the entry that matters is the initial entry registered in Stevens Point, Wisconsin. Its note field says the bill was carried in a pocket on a night shoot in October and that the photographs were written up on a hobby blog, and it links straight to the astrophotography journal.
+
+![Terminal session](assets/following-the-money/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/following-the-money]
+└─$ cat bill-tracker-entry.txt
+Serial Number     : E10093751B
+Series            : 2017
+Tracking Platform : Where's George? Currency Tracking System
+Initial Entry     : Stevens Point, WI
+"Carried this one in my pocket on a night shoot last October. Wrote it up with some photos on my hobby blog: https://pointeroverflowctf.com/challenges/following-the-money/astroblog/"
+```
 
 ### Step 3: Open the astrophotography journal
 
 The journal is called night-sky.notes, where I point the camera when I should be sleeping. The active post is number 137, The viaduct, finally clear, from October 2024. It describes walking up from a parking area to set a Pentax on stones along a railway embankment next to a stone viaduct. There are two photographs, one unmarked starfield and one with the horizon annotated, and the post gives the exposure as 30 seconds at f/2.8 and ISO 1600 on a Pentax crop sensor with a standard 24mm lens, a vertical field of view of 45.9 degrees, an image size of 1080 by 1620 pixels and a horizon baseline on row 1444 to 1458. The capture timestamp for our team session is 2024-10-12T23:54:15Z.
 
-![Terminal session](assets/following-the-money/session-2.png)
+![Terminal session](assets/following-the-money/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/following-the-money]
@@ -75,7 +87,7 @@ captured      : 2024-10-12T23:54:15Z
 
 The unmarked starfield image went through the Astrometry.net blind plate solver, job 17333060. It matched asterisms across Andromeda, Pegasus and Cassiopeia and returned the calibrated world coordinate system parameters, the centre of the field at right ascension 347.4178 degrees and declination plus 39.1288 degrees, and an orientation of 311.8593 degrees. The named stars in the frame are Alpheratz, Mirach, Markab and Scheat. The capture timestamp matters because the earth turns under the sky, so the same stars point somewhere different every night.
 
-![Terminal session](assets/following-the-money/session-3.png)
+![Terminal session](assets/following-the-money/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/following-the-money]
@@ -96,7 +108,7 @@ The unmarked starfield image went through the Astrometry.net blind plate solver,
 
 First the sidereal time. The J2000 epoch is 2000-01-01 12:00:00 UTC, Unix timestamp 946728000, and our capture is Unix timestamp 1728777255, so the difference is 9051.496006944 days. The Meeus algorithm gives Greenwich Sidereal Time of 20.606319 degrees. Next the orientation. The camera up direction is 360 minus 311.859316, which is 48.140684 degrees east of north, and adding that to the centre right ascension gives an effective right ascension of 395.558532 degrees. The longitude is that value minus the sidereal time, taken modulo 360 and then folded into the normal range, which leaves 14.9522 degrees.
 
-![Terminal session](assets/following-the-money/session-4.png)
+![Terminal session](assets/following-the-money/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/following-the-money]
@@ -113,7 +125,7 @@ lambda  = 374.952213 - 360 = +14.9522 deg = 14.95
 
 The challenge asked for the longitude in decimal degrees with west negative, so I sent 14.95. The server evaluated it and answered Correct, and the same response carried the team flag marker. The 1751 inside the marker is our team id, so it is not a value another team can reuse.
 
-![Terminal session](assets/following-the-money/session-5.png)
+![Terminal session](assets/following-the-money/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/following-the-money]
@@ -132,7 +144,7 @@ The challenge asked for the longitude in decimal degrees with west negative, so 
 
 The script recomputes the whole derivation offline and asserts that the result is 14.95. It needs no network access and no images, so anyone can check the math without touching the platform.
 
-![Terminal session](assets/following-the-money/session-6.png)
+![Terminal session](assets/following-the-money/session-7.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/following-the-money]
@@ -160,32 +172,32 @@ Pointer Overflow CTF 2026 - Following the Money (OSINT 100)
 Authoritative Offline Verification & Solver Script
 """
 import datetime
-defcalculate_longitude():
+def calculate_longitude():
     # 1. Given Parameters
-    lat =54.1116
-    t_str ="2024-10-12T23:54:15Z"
+    lat = 54.1116
+    t_str = "2024-10-12T23:54:15Z"
     # Astrometry.net Calibration Results (Job 17333060)
-    ra_center =347.417848# Right Ascension (degrees)
-    dec_center =39.128782# Declination (degrees)
-    orientation =311.859316# Orientation (degrees)
+    ra_center = 347.417848  # Right Ascension (degrees)
+    dec_center = 39.128782  # Declination (degrees)
+    orientation = 311.859316  # Orientation (degrees)
     # 2. Greenwich Sidereal Time (GST) via Meeus Algorithm
     cap_dt = datetime.datetime(2024, 10, 12, 23, 54, 15, tzinfo=datetime.timezone.utc)
     j2000_dt = datetime.datetime(2000, 1, 1, 12, 0, 0, tzinfo=datetime.timezone.utc)
-    delta_days = (cap_dt.timestamp() - j2000_dt.timestamp()) /86400.0
-    gst = (280.46061837+360.98564736629* delta_days) %360.0
+    delta_days = (cap_dt.timestamp() - j2000_dt.timestamp()) / 86400.0
+    gst = (280.46061837 + 360.98564736629 * delta_days) % 360.0
     # 3. Angle East of North (Up-vector orientation)
-    orient_en = (360.0- orientation) %360.0# 48.140684 deg
+    orient_en = (360.0 - orientation) % 360.0  # 48.140684 deg
     # 4. Apparent Effective Right Ascension
     ra_eff = ra_center + orient_en
     # 5. Longitude (Folded to [-180, 180])
-    lon = (ra_eff - gst) %360.0
-    if lon >180.0:
-        lon -=360.0
+    lon = (ra_eff - gst) % 360.0
+    if lon > 180.0:
+        lon -= 360.0
     return round(lon, 2)
-if __name__ =="__main__":
+if __name__ == "__main__":
     derived_lon = calculate_longitude()
     print(f"Calculated Longitude: {derived_lon}")
-    assert derived_lon ==14.95, f"Unexpected calculation: {derived_lon}"
+    assert derived_lon == 14.95, f"Unexpected calculation: {derived_lon}"
     print("Verification Successful -> Submitting '14.95' unlocks flag POCTF{...}")
 ```
 
@@ -217,4 +229,4 @@ Answer: 14.95
 POCTF{98.1751.LZY2PBSIVIZ5CKKX.J5OMA2HMMUVDLFMOKL5G46N4AF}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

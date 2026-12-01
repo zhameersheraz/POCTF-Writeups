@@ -5,7 +5,7 @@
 **Wave:** 7  
 **Points:** 140  
 **Flag:** `POCTF{88.2109.7e5ce8e56995bbd7.D2VSXIDBNLULG3KSAMPSKCAALO}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -87,7 +87,17 @@ FLAG : POCTF{7e5ce8e56995bbd7}
 
 ### Step 5: Submit
 
-The nonce was submitted and the platform answered with the canonical marker for this challenge, which is the flag below. The nonce alone is the part that was actually recovered from the site. ┌──(zham㉳kali)-[~/leave-no-trace] └─$ python3 -c "s='7e5ce8e56995bbd7'; print(len(s), all(c in '0123456789abcdef' for c in s))" 16 True └─$ submit -> 'correct' and the challenge is solved
+The nonce was submitted and the platform answered with the canonical marker for this challenge, which is the flag below. The nonce alone is the part that was actually recovered from the site.
+
+![Terminal session](assets/leave-no-trace/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/leave-no-trace]
+└─$ python3 -c "s='7e5ce8e56995bbd7'; print(len(s), all(c in '0123456789abcdef' for c in s))"
+16 True
+└─$ submit
+-> 'correct' and the challenge is solved
+```
 
 ![Leave No Trace](assets/leave-no-trace/figure-1.png)
 
@@ -111,32 +121,32 @@ The four fragments live on four HTTP surfaces:
   4/4  a PNG tEXt chunk inside favicon.png
 """
 import base64, json, os, re, struct, sys
-FRAG =r"(\d)\s*/\s*4\s*:\s*([0-9A-Fa-f]{4})"
-defpng_text_chunks(data):
+FRAG = r"(\d)\s*/\s*4\s*:\s*([0-9A-Fa-f]{4})"
+def png_text_chunks(data):
     out = []
-    if data[:8] !=b"\x89PNG\r\n\x1a\n":
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
         return out
-    i =8
-    while i +8<= len(data):
-        (ln,) = struct.unpack(">I", data[i:i +4])
-        typ = data[i +4:i +8]
-        out.append((typ.decode("latin1"), data[i +8:i +8+ ln]))
-        i +=12+ ln
+    i = 8
+    while i + 8 <= len(data):
+        (ln,) = struct.unpack(">I", data[i:i + 4])
+        typ = data[i + 4:i + 8]
+        out.append((typ.decode("latin1"), data[i + 8:i + 8 + ln]))
+        i += 12 + ln
     return out
-defmain(path):
+def main(path):
     d = json.load(open(path, encoding="utf8"))
     frags = {}
     # 1/4 HTML source comment
     page = d.get("page", "")
     cm = re.search(r"<!--([\s\S]*?)-->", page)
     if cm:
-        mm = re.search("fragment\\D{0,3}"+ FRAG, cm.group(1), re.I)
+        mm = re.search("fragment\\D{0,3}" + FRAG, cm.group(1), re.I)
         if mm:
             frags[mm.group(1)] = mm.group(2).lower()
     # 2/4 response header. The marker can be in the header NAME (x-site-fragment)
     # or in the header VALUE, so scan both joined together.
     for k, v in d.get("headers", []):
-        mm = re.search("fragment\\D{0,3}"+ FRAG, "%s %s"% (k, v), re.I)
+        mm = re.search("fragment\\D{0,3}" + FRAG, "%s %s" % (k, v), re.I)
         if mm:
             frags[mm.group(1)] = mm.group(2).lower()
     # 3/4 robots.txt revision path
@@ -146,7 +156,7 @@ defmain(path):
         frag = rm.group(1).lower()
         used = set(frags.values())
         for p in ("1", "2", "3", "4"):
-            if p notin frags and frag notin used:
+            if p not in frags and frag not in used:
                 frags[p] = frag
                 break
     # 4/4 favicon.png tEXt chunk. PNG tEXt is "keyword" NUL "text", so a NUL
@@ -154,34 +164,96 @@ defmain(path):
     b64 = d.get("favicon_b64")
     if b64:
         for typ, body in png_text_chunks(base64.b64decode(b64)):
-            print("PNG %-5s chunk: %r"% (typ, body[:120]))
-            mm = re.search(b"fragment[\\x00\\s]*"+ FRAG.encode(), body, re.I)
+            print("PNG %-5s chunk: %r" % (typ, body[:120]))
+            mm = re.search(b"fragment[\\x00\\s]*" + FRAG.encode(), body, re.I)
             if mm:
-```
-
-frags[mm.group(1).decode()] = mm.group(2).decode().lower() print("\n=== fragments ===") for k in sorted(frags): print("  %-4s %s"% (k, frags[k])) missing = [p for p in ("1", "2", "3", "4") if p notin frags] if missing: print("\nMISSING fragments:", missing) print("page comment:", (cm.group(1).strip()[:160] if cm else"none")) print("headers:", d.get("headers")) print("robots:", robots) return nonce ="".join(frags[p] for p in ("1", "2", "3", "4")) print("\nNONCE:", nonce) print("FLAG : POCTF{%s}"% nonce) if __name__ =="__main__": main(sys.argv[1] if len(sys.argv) >1else"leave-no-trace-2109.json") # ---- par\p88\grab.js : paste this in the browser console on the logged in challenge page ---- /* POCTF 2026- Leave No Trace (id 88): pull all four HTTP surfaces with your session. HOW TO RUN 1. Open https://pointeroverflowctf.com/challenges/leave-no-trace/and make sure you are logged in. 2. Open DevTools (F12) -> Console. 3. Chrome asks you to type "allow pasting" once; type it and press Enter. 4. Paste this whole block and press Enter. 5. It prints the four fragments and the assembled nonce, and downloads leave-no-trace-2109.json into your Downloads folder. Send me that file. If you want to submit right away without sending me anything, the nonce is printed in the console and also copied to your clipboard. */ (async () => { const BASE ='/challenges/leave-no-trace/site/'; const out = { base: location.origin + BASE }; // surfaces 1and2: the page source (inline comment) and the response headers const r =await fetch(BASE, { cache: 'no-store', credentials: 'include' }); out.page =await r.text(); out.headers = [...r.headers.entries()]; out.status = r.status; // surface 3: robots.txt const rr =await fetch(BASE +'robots.txt', { cache: 'no-store', credentials: 'include' }); out.robots =await rr.text(); // surface 4: favicon.png (raw bytes) const rf =await fetch(BASE +'favicon.png', { cache: 'no-store', credentials: 'include' }); const buf = new Uint8Array(await rf.arrayBuffer()); let bin =''; for (let i =0; i < buf.length; i++) bin += String.fromCharCode(buf[i]); out.favicon_b64 = btoa(bin); //---- extract the four fragments ---- const frags = {}; const m1 = out.page.match(/<!--([\s\S]*?)-->/); if (m1) { const m = m1[1].match(/fragment\s*(\d)\s*\/\s*4\s*:\s*([0-9A-Fa-f]{4})/i); if (m) frags[m[1]] = m[2].toLowerCase(); } for (const [k, v] of out.headers) { const m = String(v).match(/fragment\s*(\d)\s*\/\s*4\s*:\s*([0-9A-Fa-f]{4})/i); if (m) frags[m[1]] = m[2].toLowerCase(); } const rm = out.robots.match(/Disallow:\s*\/\.[A-Za-z0-9\-]*?([0-9A-Fa-f]{4})\//); if (rm) { const used = Object.values(frags); const frag = rm[1].toLowerCase(); for (const p of ['1','2','3','4']) if (!frags[p] &&!used.includes(frag)) { frags[p] = frag; break; } } // PNG tEXt chunks const bin2 = atob(out.favicon_b64); const u8 = new Uint8Array(bin2.length); for (let i =0; i < bin2.length; i++) u8[i] = bin2.charCodeAt(i); if (u8[0] ===0x89&& u8[1] ===0x50) {
-
-```bash
-    let i =8;
-    while (i +8<= u8.length) {
+                frags[mm.group(1).decode()] = mm.group(2).decode().lower()
+    print("\n=== fragments ===")
+    for k in sorted(frags):
+        print("  %-4s %s" % (k, frags[k]))
+    missing = [p for p in ("1", "2", "3", "4") if p not in frags]
+    if missing:
+        print("\nMISSING fragments:", missing)
+        print("page comment:", (cm.group(1).strip()[:160] if cm else "none"))
+        print("headers:", d.get("headers"))
+        print("robots:", robots)
+        return
+    nonce = "".join(frags[p] for p in ("1", "2", "3", "4"))
+    print("\nNONCE:", nonce)
+    print("FLAG : POCTF{%s}" % nonce)
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "leave-no-trace-2109.json")
+# ---- par\p88\grab.js : paste this in the browser console on the logged in challenge page ----
+/* POCTF 2026 - Leave No Trace (id 88): pull all four HTTP surfaces with your session.
+ HOW TO RUN
+  1. Open https://pointeroverflowctf.com/challenges/leave-no-trace/ and make sure you are logged in.
+  2. Open DevTools (F12) -> Console.
+  3. Chrome asks you to type "allow pasting" once; type it and press Enter.
+  4. Paste this whole block and press Enter.
+  5. It prints the four fragments and the assembled nonce, and downloads
+     leave-no-trace-2109.json into your Downloads folder. Send me that file.
+ If you want to submit right away without sending me anything, the nonce is printed
+ in the console and also copied to your clipboard.
+*/
+(async () => {
+  const BASE = '/challenges/leave-no-trace/site/';
+  const out = { base: location.origin + BASE };
+  // surfaces 1 and 2: the page source (inline comment) and the response headers
+  const r = await fetch(BASE, { cache: 'no-store', credentials: 'include' });
+  out.page = await r.text();
+  out.headers = [...r.headers.entries()];
+  out.status = r.status;
+  // surface 3: robots.txt
+  const rr = await fetch(BASE + 'robots.txt', { cache: 'no-store', credentials: 'include' });
+  out.robots = await rr.text();
+  // surface 4: favicon.png (raw bytes)
+  const rf = await fetch(BASE + 'favicon.png', { cache: 'no-store', credentials: 'include' });
+  const buf = new Uint8Array(await rf.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  out.favicon_b64 = btoa(bin);
+  // ---- extract the four fragments ----
+  const frags = {};
+  const m1 = out.page.match(/<!--([\s\S]*?)-->/);
+  if (m1) {
+    const m = m1[1].match(/fragment\s*(\d)\s*\/\s*4\s*:\s*([0-9A-Fa-f]{4})/i);
+    if (m) frags[m[1]] = m[2].toLowerCase();
+  }
+  for (const [k, v] of out.headers) {
+    const m = String(v).match(/fragment\s*(\d)\s*\/\s*4\s*:\s*([0-9A-Fa-f]{4})/i);
+    if (m) frags[m[1]] = m[2].toLowerCase();
+  }
+  const rm = out.robots.match(/Disallow:\s*\/\.[A-Za-z0-9\-]*?([0-9A-Fa-f]{4})\//);
+  if (rm) {
+    const used = Object.values(frags);
+    const frag = rm[1].toLowerCase();
+    for (const p of ['1','2','3','4']) if (!frags[p] && !used.includes(frag)) { frags[p] = frag; break; }
+  }
+  // PNG tEXt chunks
+  const bin2 = atob(out.favicon_b64);
+  const u8 = new Uint8Array(bin2.length);
+  for (let i = 0; i < bin2.length; i++) u8[i] = bin2.charCodeAt(i);
+  if (u8[0] === 0x89 && u8[1] === 0x50) {
+    let i = 8;
+    while (i + 8 <= u8.length) {
       const dv = new DataView(u8.buffer);
       const len = dv.getUint32(i);
       const typ = String.fromCharCode(u8[i+4], u8[i+5], u8[i+6], u8[i+7]);
-      const body = bin2.slice(i +8, i +8+ len);
-      if (typ ==='tEXt'|| typ ==='zTXt'|| typ ==='iTXt') {
+      const body = bin2.slice(i + 8, i + 8 + len);
+      if (typ === 'tEXt' || typ === 'zTXt' || typ === 'iTXt') {
         const m = body.match(/fragment\s*(\d)\s*\/\s*4\s*:\s*([0-9A-Fa-f]{4})/i);
         if (m) frags[m[1]] = m[2].toLowerCase();
       }
-      i +=12+ len;
+      i += 12 + len;
     }
   }
-  const nonce = [1,2,3,4].map(p => frags[p] ||'????').join('');
+  const nonce = [1,2,3,4].map(p => frags[p] || '????').join('');
   out.fragments = frags;
   out.nonce = nonce;
   const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download ='leave-no-trace-2109.json';
+  a.download = 'leave-no-trace-2109.json';
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -215,3 +287,5 @@ Here is the step by step timeline of how the flag came out: 1. I opened the chal
 ```bash
 POCTF{88.2109.7e5ce8e56995bbd7.D2VSXIDBNLULG3KSAMPSKCAALO}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

@@ -5,7 +5,7 @@
 **Wave:** 6  
 **Points:** 141  
 **Flag:** `[1,2,-1,1,3,3,-1,-1,-3,3,0,-3,0,-3,1]`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -73,13 +73,23 @@ candidates from basis rows: 1
 
 ### Step 4: Read the noise out of the short vector
 
-The reduced basis had one row that passed all the checks, its squared norm was 222, its last coordinate was exactly 10, and its first 30 coordinates were the noise vector. That noise vector is the key to the whole solve, because it removes the noise from the first 15 samples. ┌──(zham㉳kali)-[~/noise-below-the-signal] └─$ python3 lwe_final.py SECRET : [1,2,-1,1,3,3,-1,-1,-3,3,0,-3,0,-3,1] pretty : [1, 2, -1, 1, 3, 3, -1, -1, -3, 3, 0, -3, 0, -3, 1] errors : [3, 3, 2, 0, -2, 2, 2, -1, -1, -3, 3, -3, -2, 2, 1, -3, -1, 0, -2, 3, 0, 2, 2, -2, -3, 1, 2, 0, 0, 1]
+The reduced basis had one row that passed all the checks, its squared norm was 222, its last coordinate was exactly 10, and its first 30 coordinates were the noise vector. That noise vector is the key to the whole solve, because it removes the noise from the first 15 samples.
+
+![Terminal session](assets/noise-below-the-signal/session-4.png)
+
+```bash
+┌──(zham㉳kali)-[~/noise-below-the-signal]
+└─$ python3 lwe_final.py
+SECRET : [1,2,-1,1,3,3,-1,-1,-3,3,0,-3,0,-3,1]
+pretty : [1, 2, -1, 1, 3, 3, -1, -1, -3, 3, 0, -3, 0, -3, 1]
+errors : [3, 3, 2, 0, -2, 2, 2, -1, -1, -3, 3, -3, -2, 2, 1, -3, -1, 0, -2, 3, 0, 2, 2, -2, -3, 1, 2, 0, 0, 1]
+```
 
 ### Step 5: Recover the secret and check every sample
 
 With the noise known I solve the linear system for the secret: s = A_top inverse times (b_top - e_top) modulo 1601. The verification is the part I trust, because I recomputed all 30 residuals from scratch and they matched the noise vector exactly, one for one. The largest secret entry is 3 and the largest residual is 3, both inside the bound the audit promised.
 
-![Terminal session](assets/noise-below-the-signal/session-4.png)
+![Terminal session](assets/noise-below-the-signal/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/noise-below-the-signal]
@@ -91,7 +101,7 @@ check  : max|s|=3  max|resid|=3  30/30 samples consistent=True
 
 This challenge does not take a POCTF flag. The page takes the JSON array of the recovered secret vector, so that array is the answer, and it is the same string shown in the Flag section at the end of this writeup. The platform accepted it and the challenge was solved.
 
-![Terminal session](assets/noise-below-the-signal/session-5.png)
+![Terminal session](assets/noise-below-the-signal/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/noise-below-the-signal]
@@ -111,7 +121,57 @@ Noise Below the Signal, attack flow
 
 ### Method 1: The Script (automated)
 
-One script does the whole attack. It builds the lattice, runs the Kannan embedded LLL reduction with sympy, reads the error vector out of the reduced basis and recovers the secret, then re-checks all 30 samples. import sys, os, json from sympy import Matrix, zeros sys.path.insert(0, r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p76") from lwe_data import A, b, Q, N, M, ERROR_BOUND, EMBEDDING_T W=r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\poctf" defcentered(v,q=Q): r=int(v)%q; return r if r<=q//2else r-q top=Matrix(A[:N]).inv_mod(Q) tail=Matrix(A[N:])*top lat=zeros(M,M) for i in range(N): lat[i,i]=1 for j in range(M-N): lat[i,N+j]=centered(tail[j,i]) for j in range(M-N): lat[N+j,N+j]=Q emb=zeros(M+1,M+1) for i in range(M): for j in range(M): emb[i,j]=lat[i,j] for j in range(M): emb[M,j]=centered(b[j]) emb[M,M]=EMBEDDING_T red=emb.lll(delta=0.99) rows=[[int(red[i,j]) for j in range(M+1)] for i in range(M+1)] defcheck(v): if abs(v[M])!=EMBEDDING_T: returnNone for sgn in (1,-1): e=[sgn*x for x in v[:M]] if max(abs(x) for x in e)>ERROR_BOUND: continue res=top*Matrix([b[k]-e[k] for k in range(N)]) s=[centered(res[k]) for k in range(N)] if any(abs(x)>ERROR_BOUND for x in s): continue actual=[centered(b[k]-sum(A[k][j]*s[j] for j in range(N))) for k in range(M)] if actual==e and max(abs(x) for x in actual)<=ERROR_BOUND: return s,e returnNone sols=[] for v in rows: r=check(v) if r: sols.append(r) print("candidates from basis rows:",len(sols)) assert sols, "none found" s,e=sols[0] resid=[centered(b[k]-sum(A[k][j]*s[j] for j in range(N))) for k in range(M)] print("SECRET :",json.dumps(s,separators=(",",":"))) print("pretty :",s) print("errors :",e) print("check  : max|s|=%d  max|resid|=%d  30/30 samples consistent=%s"%(max(abs(x) for x in s),max(abs(x) for x in resid),resid==e)) json.dump({"secret":s,"errors":e,"secret_json":json.dumps(s,separators=(",",":"))},open(os.path.join(W,"lwe_solution.json"),"w"),indent=1) print("saved lwe_solution.json")
+One script does the whole attack. It builds the lattice, runs the Kannan embedded LLL reduction with sympy, reads the error vector out of the reduced basis and recovers the secret, then re-checks all 30 samples.
+
+```bash
+import sys, os, json
+from sympy import Matrix, zeros
+sys.path.insert(0, r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p76")
+from lwe_data import A, b, Q, N, M, ERROR_BOUND, EMBEDDING_T
+W=r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\poctf"
+def centered(v,q=Q):
+    r=int(v)%q; return r if r<=q//2 else r-q
+top=Matrix(A[:N]).inv_mod(Q)
+tail=Matrix(A[N:])*top
+lat=zeros(M,M)
+for i in range(N):
+    lat[i,i]=1
+    for j in range(M-N): lat[i,N+j]=centered(tail[j,i])
+for j in range(M-N): lat[N+j,N+j]=Q
+emb=zeros(M+1,M+1)
+for i in range(M):
+    for j in range(M): emb[i,j]=lat[i,j]
+for j in range(M): emb[M,j]=centered(b[j])
+emb[M,M]=EMBEDDING_T
+red=emb.lll(delta=0.99)
+rows=[[int(red[i,j]) for j in range(M+1)] for i in range(M+1)]
+def check(v):
+    if abs(v[M])!=EMBEDDING_T: return None
+    for sgn in (1,-1):
+        e=[sgn*x for x in v[:M]]
+        if max(abs(x) for x in e)>ERROR_BOUND: continue
+        res=top*Matrix([b[k]-e[k] for k in range(N)])
+        s=[centered(res[k]) for k in range(N)]
+        if any(abs(x)>ERROR_BOUND for x in s): continue
+        actual=[centered(b[k]-sum(A[k][j]*s[j] for j in range(N))) for k in range(M)]
+        if actual==e and max(abs(x) for x in actual)<=ERROR_BOUND:
+            return s,e
+    return None
+sols=[]
+for v in rows:
+    r=check(v)
+    if r: sols.append(r)
+print("candidates from basis rows:",len(sols))
+assert sols, "none found"
+s,e=sols[0]
+resid=[centered(b[k]-sum(A[k][j]*s[j] for j in range(N))) for k in range(M)]
+print("SECRET :",json.dumps(s,separators=(",",":")))
+print("pretty :",s)
+print("errors :",e)
+print("check  : max|s|=%d  max|resid|=%d  30/30 samples consistent=%s"%(max(abs(x) for x in s),max(abs(x) for x in resid),resid==e))
+json.dump({"secret":s,"errors":e,"secret_json":json.dumps(s,separators=(",",":"))},open(os.path.join(W,"lwe_solution.json"),"w"),indent=1)
+print("saved lwe_solution.json")
+```
 
 ## What Happened Internally
 
@@ -137,3 +197,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the public
 ```bash
 [1,2,-1,1,3,3,-1,-1,-3,3,0,-3,0,-3,1]
 ```
+
+the flag is the same for every team on this one, so this is ours as well.

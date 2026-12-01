@@ -5,7 +5,7 @@
 **Wave:** 3  
 **Points:** 112  
 **Flag:** `POCTF{120.2109.7a33478b055e89d7.N6RWSOVH54JN2UHEZVQMFPFYPX}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -135,38 +135,42 @@ Panoptican, from the sealed binary to the authorization code
 
 ### Method 1: The Script (automated)
 
-The script slices the key and the reference out of the data segment, XORs them into the authorization code, renders the enrolled face and rebuilds the reference as a PGM so the binary can be run against it. import os from PIL import Image W =r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\panoptican" d = open(os.path.join(W, "panoptican"), "rb").read()
+The script slices the key and the reference out of the data segment, XORs them into the authorization code, renders the enrolled face and rebuilds the reference as a PGM so the binary can be run against it.
 
 ```bash
+import os
+from PIL import Image
+W = r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\panoptican"
+d = open(os.path.join(W, "panoptican"), "rb").read()
 # .data: addr 0x4000 -> file offset 0x3000
-KEY_OFF =0x3000+0x10# 0x4010, 128 bytes
-IMG_OFF =0x3000+0x90# 0x4090, 1024 bytes (32x32)
-key = d[KEY_OFF:KEY_OFF +128]
-img = d[IMG_OFF:IMG_OFF +1024]
+KEY_OFF = 0x3000 + 0x10          # 0x4010, 128 bytes
+IMG_OFF = 0x3000 + 0x90          # 0x4090, 1024 bytes (32x32)
+key = d[KEY_OFF:KEY_OFF + 128]
+img = d[IMG_OFF:IMG_OFF + 1024]
 print("key len", len(key), "img len", len(img))
 auth = bytes(k ^ i for k, i in zip(key, img))
 print("AUTH raw bytes:", auth.hex())
 print("AUTH repr      :", repr(auth))
-print("AUTH printable :", "".join(chr(b) if32<= b <127else"."for b in auth))
+print("AUTH printable :", "".join(chr(b) if 32 <= b < 127 else "." for b in auth))
 print()
 # first NUL-terminated string
 nul = auth.find(b"\x00")
 print("NUL at         :", nul)
-if nul >=0:
+if nul >= 0:
     s = auth[:nul]
     print("AUTH string    :", s.decode("latin1"))
 # render the enrolled reference
 im = Image.frombytes("L", (32, 32), img)
-im.resize((32*12, 32*12), Image.NEAREST).save(os.path.join(W, "enrolled.png"))
-im.resize((32*12, 32*12), Image.NEAREST).convert("RGB").save(
+im.resize((32 * 12, 32 * 12), Image.NEAREST).save(os.path.join(W, "enrolled.png"))
+im.resize((32 * 12, 32 * 12), Image.NEAREST).convert("RGB").save(
     os.path.join(W, "enrolled_rgb.png"))
 print("\nvalue histogram:", {v: img.count(v) for v in sorted(set(img))})
 # also dump the image as text art
-chars =" .:-=+*#%@"
+chars = " .:-=+*#%@"
 print("\n--- enrolled reference, 32x32 ---")
 for r in range(32):
-    row = img[r *32:(r +1) *32]
-    print("".join(chars[min(9, v *10//256)] for v in row))
+    row = img[r * 32:(r + 1) * 32]
+    print("".join(chars[min(9, v * 10 // 256)] for v in row))
 ```
 
 ## What Happened Internally
@@ -194,3 +198,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{120.2109.7a33478b055e89d7.N6RWSOVH54JN2UHEZVQMFPFYPX}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

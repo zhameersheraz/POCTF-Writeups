@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 137  
 **Flag:** `d7d3a412560dd0a1`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -100,7 +100,17 @@ MATCH: True
 
 ### Step 5: Submit the raw nonce
 
-The page accepts the raw 16 character hex nonce. The platform took it and the challenge was solved. ┌──(zham㉳kali)-[~/a-peculiar-game] └─$ python3 -c "s='d7d3a412560dd0a1'; print(len(s), all(c in '0123456789abcdef' for c in s))" 16 True └─$ submit -> 'correct' and the challenge is solved
+The page accepts the raw 16 character hex nonce. The platform took it and the challenge was solved.
+
+![Terminal session](assets/a-peculiar-game/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/a-peculiar-game]
+└─$ python3 -c "s='d7d3a412560dd0a1'; print(len(s), all(c in '0123456789abcdef' for c in s))"
+16 True
+└─$ submit
+-> 'correct' and the challenge is solved
+```
 
 ![A Peculiar Game](assets/a-peculiar-game/figure-1.png)
 
@@ -116,7 +126,86 @@ The 16 squares of the a3 to h4 strip and the hex value each one carries. The use
 
 ### Method 1: The Script (automated)
 
-The solver pulls the text layer out of the PDF, strips the PGN noise, pulls out the 16 half moves with a regex and converts every destination square to its hex value. """POCTF 2026 - A Peculiar Game (id 86, Misc, wave 4). Artifact: vienna-monthly-2109.pdf  (The Vienna Correspondence Monthly, November 1887) The article prints a correspondence "game" between Marchetti and Whitmore. It is not legal chess: the notation carries symbols. Every destination lies in the two-rank strip a3-h4, which is 8 files x 2 ranks = 16 squares = exactly the 16 hexadecimal digits. value = 2 * file_index + (rank - 3)      file_index = ord(file) - ord('a') so the file gives the upper three bits and the rank the last bit (rank 3 -> 0, rank 4 -> 1), which for this artifact is also capture -> 0 and non-capture -> 1. The 16 half-moves are taken in printed order, White then Black for each numbered turn. """ import os, re, sys import fitz PDF =r"C:\Users\ASUS\.minimax\v2\assets\2026\11\24\16-21-54-312-asset_20261124-162154-312_be2d7f510a44_9352dd51-vienna-monthly-2109.pdf" OUT =r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p86" # a pawn move is "f4", a knight capture is "Nxf3" / "Nxb3" MOVE_RE = re.compile(r"\b(Nx[a-h][1-8]|[a-h][1-8])\b") HEX ="0123456789abcdef" defdecode_token(tok): m = re.fullmatch(r"Nx([a-h])([1-8])", tok) if m: f, r = m.group(1), int(m.group(2)) cap =True else: m = re.fullmatch(r"([a-h])([1-8])", tok) f, r = m.group(1), int(m.group(2)) cap =False v =2* (ord(f) - ord("a")) + (r -3) return v, cap, f, r defmain(): doc = fitz.open(PDF) text ="\n".join(doc[i].get_text() for i in range(doc.page_count)) doc.close() # keep only the score, drop the PGN headers and the annotation braces score = text[text.index("1/2-1/2") -4000:] if"1/2-1/2"in text else text score = score[score.find("1. "):] score = re.sub(r"\{[^{}]*\}", " ", score)          # annotations score = re.sub(r"\[Event.*?\]", " ", score, flags=re.S) score = re.sub(r"\[Site.*?\]", " ", score, flags=re.S) score = re.sub(r"\[Date.*?\]", " ", score, flags=re.S) score = re.sub(r"\[Round.*?\]", " ", score, flags=re.S) score = re.sub(r"\[White.*?\]", " ", score, flags=re.S) score = re.sub(r"\[Black.*?\]", " ", score, flags=re.S) score = re.sub(r"\[Result.*?\]", " ", score, flags=re.S) score = re.sub(r"\[Annotator.*?\]", " ", score, flags=re.S) score = re.sub(r"\[ECO.*?\]", " ", score, flags=re.S) score = score.replace("1/2-1/2", " ") # keep only the score region: drop the prose that precedes the first move number i = score.find("1. ") score = score[i:] if i >=0else score toks = MOVE_RE.findall(score) print("half-move tokens found:", len(toks)) print(" ", " ".join(toks)) assert len(toks) ==16, "expected 16 half-moves, got %d"% len(toks) digits = [] rows = [] for k, t in enumerate(toks): v, cap, f, r = decode_token(t) assert0<= v <=15, (t, v) digits.append(HEX[v]) rows.append((k +1, t, f, r, cap, v, HEX[v])) print("\n  #  token  file rank cap  hex") for k, t, f, r, cap, v, h in rows: print("  %2d  %-5s  %s    %d   %-3s  %s"% (k, t, f, r, "yes"if cap else"no", h)) nonce ="".join(digits) print("\nNONCE:", nonce) print("FLAG : POCTF{%s}"% nonce) print("\nreconstruction check:") print("  ", "".join("%s:%s"% (t, h) for (_, t, _, _, _, _, h) in rows)) with open(os.path.join(OUT, "result.txt"), "w") as f: f.write("tokens: %s\n"%" ".join(toks)) for k, t, ff, r, cap, v, h in rows: f.write("%2d %-5s file=%s rank=%d capture=%s -> %s\n"% (k, t, ff, r, cap, h)) f.write("NONCE: %s\nFLAG : POCTF{%s}\n"% (nonce, nonce)) print("saved", os.path.join(OUT, "result.txt")) if __name__ =="__main__": main()
+The solver pulls the text layer out of the PDF, strips the PGN noise, pulls out the 16 half moves with a regex and converts every destination square to its hex value.
+
+```bash
+"""POCTF 2026 - A Peculiar Game (id 86, Misc, wave 4).
+Artifact: vienna-monthly-2109.pdf  (The Vienna Correspondence Monthly, November 1887)
+The article prints a correspondence "game" between Marchetti and Whitmore. It is not legal
+chess: the notation carries symbols. Every destination lies in the two-rank strip a3-h4, which
+is 8 files x 2 ranks = 16 squares = exactly the 16 hexadecimal digits.
+    value = 2 * file_index + (rank - 3)      file_index = ord(file) - ord('a')
+    so the file gives the upper three bits and the rank the last bit (rank 3 -> 0, rank 4 -> 1),
+    which for this artifact is also capture -> 0 and non-capture -> 1.
+The 16 half-moves are taken in printed order, White then Black for each numbered turn.
+"""
+import os, re, sys
+import fitz
+PDF = r"C:\Users\ASUS\.minimax\v2\assets\2026\11\24\16-21-54-312-asset_20261124-162154-312_be2d7f510a44_9352dd51-vienna-monthly-2109.pdf"
+OUT = r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p86"
+# a pawn move is "f4", a knight capture is "Nxf3" / "Nxb3"
+MOVE_RE = re.compile(r"\b(Nx[a-h][1-8]|[a-h][1-8])\b")
+HEX = "0123456789abcdef"
+def decode_token(tok):
+    m = re.fullmatch(r"Nx([a-h])([1-8])", tok)
+    if m:
+        f, r = m.group(1), int(m.group(2))
+        cap = True
+    else:
+        m = re.fullmatch(r"([a-h])([1-8])", tok)
+        f, r = m.group(1), int(m.group(2))
+        cap = False
+    v = 2 * (ord(f) - ord("a")) + (r - 3)
+    return v, cap, f, r
+def main():
+    doc = fitz.open(PDF)
+    text = "\n".join(doc[i].get_text() for i in range(doc.page_count))
+    doc.close()
+    # keep only the score, drop the PGN headers and the annotation braces
+    score = text[text.index("1/2-1/2") - 4000:] if "1/2-1/2" in text else text
+    score = score[score.find("1. "):]
+    score = re.sub(r"\{[^{}]*\}", " ", score)          # annotations
+    score = re.sub(r"\[Event.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[Site.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[Date.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[Round.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[White.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[Black.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[Result.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[Annotator.*?\]", " ", score, flags=re.S)
+    score = re.sub(r"\[ECO.*?\]", " ", score, flags=re.S)
+    score = score.replace("1/2-1/2", " ")
+    # keep only the score region: drop the prose that precedes the first move number
+    i = score.find("1. ")
+    score = score[i:] if i >= 0 else score
+    toks = MOVE_RE.findall(score)
+    print("half-move tokens found:", len(toks))
+    print(" ", " ".join(toks))
+    assert len(toks) == 16, "expected 16 half-moves, got %d" % len(toks)
+    digits = []
+    rows = []
+    for k, t in enumerate(toks):
+        v, cap, f, r = decode_token(t)
+        assert 0 <= v <= 15, (t, v)
+        digits.append(HEX[v])
+        rows.append((k + 1, t, f, r, cap, v, HEX[v]))
+    print("\n  #  token  file rank cap  hex")
+    for k, t, f, r, cap, v, h in rows:
+        print("  %2d  %-5s  %s    %d   %-3s  %s" % (k, t, f, r, "yes" if cap else "no", h))
+    nonce = "".join(digits)
+    print("\nNONCE:", nonce)
+    print("FLAG : POCTF{%s}" % nonce)
+    print("\nreconstruction check:")
+    print("  ", "".join("%s:%s" % (t, h) for (_, t, _, _, _, _, h) in rows))
+    with open(os.path.join(OUT, "result.txt"), "w") as f:
+        f.write("tokens: %s\n" % " ".join(toks))
+        for k, t, ff, r, cap, v, h in rows:
+            f.write("%2d %-5s file=%s rank=%d capture=%s -> %s\n" % (k, t, ff, r, cap, h))
+        f.write("NONCE: %s\nFLAG : POCTF{%s}\n" % (nonce, nonce))
+    print("saved", os.path.join(OUT, "result.txt"))
+if __name__ == "__main__":
+    main()
+```
 
 ## What Happened Internally
 
@@ -141,3 +230,5 @@ Here is the step by step timeline of how the flag came out: 1. I opened the PDF 
 ```bash
 d7d3a412560dd0a1
 ```
+
+the flag is the same for every team on this one, so this is ours as well.

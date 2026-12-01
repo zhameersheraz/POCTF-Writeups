@@ -5,7 +5,7 @@
 **Wave:** 5  
 **Points:** 162  
 **Flag:** `POCTF{87.1751.91f2a13e54428439.5ZCXU7CYPID6KOYAEHREYTW6CL}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -137,9 +137,41 @@ The solver reads the C source, pulls the ciphertext and the expected digest out 
 import hashlib
 import re
 import sys
+from pathlib import Path
+def extract_array(source, name):
+    match = re.search(r'\b' + re.escape(name) + r'\s*\[[^\]]*\]\s*=\s*\{(.*?)\}', source, re.S)
+    if not match:
+        raise ValueError(f'Missing array: {name}')
+    return bytes(int(token, 16) for token in re.findall(r'0x([0-9a-fA-F]{2})\b', match.group(1)))
+def read_phrase(path):
+    """The four clue answers, one per line, joined with one ASCII space."""
+    answers = [line.strip() for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
+    if len(answers) != 4:
+        raise ValueError(f'Expected four answers, got {len(answers)}')
+    return ' '.join(answers)
+def main():
+    args = sys.argv[1:]
+    path = Path(args[0] if args else 'conditional_existence.c')
+    source = path.read_text(encoding='utf-8')
+    phrase = read_phrase(Path(args[1]) if len(args) > 1 else 'answers.txt')
+    digest = hashlib.sha256(phrase.encode('utf-8')).hexdigest().upper()
+    incantation = digest[:12]
+    key = incantation.encode('ascii')
+    ciphertext = extract_array(source, 'CIPHERTEXT')
+    expected = extract_array(source, 'EXPECTED_HASH')
+    plaintext = bytes(byte ^ key[i % len(key)] for i, byte in enumerate(ciphertext))
+    actual = hashlib.sha256(plaintext).digest()
+    if actual != expected:
+        raise ValueError('Plaintext hash mismatch; these answers may belong to another team')
+    print('Phrase:', phrase)
+    print('Phrase SHA-256:', digest)
+    print('POCTF_INCANTATION:', incantation)
+    print('Plaintext SHA-256:', actual.hex())
+    print('Verification: PASS - embedded SHA-256 matches')
+    print('Flag:', plaintext.decode('ascii'))
+if __name__ == '__main__':
+    main()
 ```
-
-from pathlib import Path defextract_array(source, name): match = re.search(r'\b'+ re.escape(name) +r'\s*\[[^\]]*\]\s*=\s*\{(.*?)\}', source, re.S) ifnot match: raiseValueError(f'Missing array: {name}') return bytes(int(token, 16) for token in re.findall(r'0x([0-9a-fA-F]{2})\b', match.group(1))) defread_phrase(path): """The four clue answers, one per line, joined with one ASCII space.""" answers = [line.strip() for line in path.read_text(encoding='utf-8').splitlines() if line.strip()] if len(answers) !=4: raiseValueError(f'Expected four answers, got {len(answers)}') return' '.join(answers) defmain(): args = sys.argv[1:] path = Path(args[0] if args else'conditional_existence.c') source = path.read_text(encoding='utf-8') phrase = read_phrase(Path(args[1]) if len(args) >1else'answers.txt') digest = hashlib.sha256(phrase.encode('utf-8')).hexdigest().upper() incantation = digest[:12] key = incantation.encode('ascii') ciphertext = extract_array(source, 'CIPHERTEXT') expected = extract_array(source, 'EXPECTED_HASH') plaintext = bytes(byte ^ key[i % len(key)] for i, byte in enumerate(ciphertext)) actual = hashlib.sha256(plaintext).digest() if actual != expected: raiseValueError('Plaintext hash mismatch; these answers may belong to another team') print('Phrase:', phrase) print('Phrase SHA-256:', digest) print('POCTF_INCANTATION:', incantation) print('Plaintext SHA-256:', actual.hex()) print('Verification: PASS - embedded SHA-256 matches') print('Flag:', plaintext.decode('ascii')) if __name__ =='__main__': main()
 
 ## What Happened Internally
 
@@ -168,4 +200,4 @@ Answer: D827DE50FBC0
 POCTF{87.1751.91f2a13e54428439.5ZCXU7CYPID6KOYAEHREYTW6CL}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

@@ -5,7 +5,7 @@
 **Wave:** 1  
 **Points:** 113  
 **Flag:** `POCTF{KOQGNPUWUWQYNEBQ}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -116,9 +116,9 @@ import argparse
 import hashlib
 import re
 from pathlib import Path
-EXPECTED_SHA256 ="adca15c85fc8f1b67621a4761990d58b1887ad905b992fdba7c88e616e542cae"
+EXPECTED_SHA256 = "adca15c85fc8f1b67621a4761990d58b1887ad905b992fdba7c88e616e542cae"
 WHITESPACE_GROUP = re.compile(rb" +\t([ \t]{6})$")
-defextract(path: Path):
+def extract(path: Path):
     raw = path.read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     print(f"[*] SHA-256: {digest}")
@@ -127,21 +127,21 @@ defextract(path: Path):
     recovered = []
     for line_no, line in enumerate(raw.splitlines(), 1):
         match = WHITESPACE_GROUP.search(line)
-        if match isNone:
+        if match is None:
             continue
         group = match.group(1)
-        bits ="".join("1"if byte ==9else"0"for byte in group)
+        bits = "".join("1" if byte == 9 else "0" for byte in group)
         value = int(bits, 2)
-        char = chr(value +64)
+        char = chr(value + 64)
         recovered.append(char)
         print(f"    line {line_no:02}: {bits} -> {value:02} + 64 = {ord(char):3} -> {char}")
-    flag ="".join(recovered)
-    ifnot re.fullmatch(r"POCTF\{[A-Z0-9]+\}", flag):
-        raiseValueError(f"Unexpected extracted text: {flag!r}; verify the source bytes")
+    flag = "".join(recovered)
+    if not re.fullmatch(r"POCTF\{[A-Z0-9]+\}", flag):
+        raise ValueError(f"Unexpected extracted text: {flag!r}; verify the source bytes")
     print(f"[+] Encoded groups: {len(recovered)}")
     print(f"[+] Recovered flag: {flag}")
     return flag
-if __name__ =="__main__":
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", default="invisible_text_1751.py", type=Path)
     extract(parser.parse_args().source)
@@ -171,5 +171,7 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{KOQGNPUWUWQYNEBQ}
 ```
+
+the flag is the same for every team on this one, so this is ours as well.
 
 flag shown here is the one recovered in the published team 1751 writeup for this challenge

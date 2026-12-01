@@ -5,7 +5,7 @@
 **Wave:** 5  
 **Points:** 100  
 **Flag:** `POCTF{49.2109.cade886baccddf350fb9d9191ee16c34.7XSECJKSAFEUN7I2F5EJDF33JN}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -120,7 +120,23 @@ The gallery scene is the game itself. Its constants give the score you need, 120
 
 ### Step 5: Replay the API
 
-There was one small wrinkle. The platform CSRF middleware stopped my first attempt to log in with a POST, because CSRF guards only look at state changing methods. A GET on the same path is exempt and hands out the nonce anyway, and the mint call itself is not guarded. The first attempt also used the wrong id, my regex grabbed the game id 3 from the token instead of the challenge id 49. I fixed that, took the nonce over GET, posted the empty body and got the marker. I ran it again and got the same nonce and the same flag. ┌──(zham㉳kali)-[~/the-house-always-misses] └─$ python3 gh_mint.py creds 49 cid 49 token POCTF-GAME-3-49-3ddba67e552d09ed6f79e2 team key TEAMKEY49-2109-BC6E3740C3FE GET /instance -> 200 {"challenge_id":49,"download_count":0,"nonce":"cade886baccddf350fb9d9191ee16c34","ok":true,"team_id":2109} nonce: cade886baccddf350fb9d9191ee16c34 POST /complete -> 200 {"challenge_id":49,"marker":"POCTF{49.2109.cade886baccddf350fb9d9191ee16c34.7XSECJKSAFEUN7I2F5EJDF33JN}","team_id":2109} └─$ python3 gh_mint.py creds 49 POST /instance -> 400 {"error":"bad_csrf","message":"Missing or invalid CSRF token. Reload the page.","ok":false}
+There was one small wrinkle. The platform CSRF middleware stopped my first attempt to log in with a POST, because CSRF guards only look at state changing methods. A GET on the same path is exempt and hands out the nonce anyway, and the mint call itself is not guarded. The first attempt also used the wrong id, my regex grabbed the game id 3 from the token instead of the challenge id 49. I fixed that, took the nonce over GET, posted the empty body and got the marker. I ran it again and got the same nonce and the same flag.
+
+![Terminal session](assets/the-house-always-misses/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-house-always-misses]
+└─$ python3 gh_mint.py creds 49
+cid 49
+token POCTF-GAME-3-49-3ddba67e552d09ed6f79e2
+team key TEAMKEY49-2109-BC6E3740C3FE
+GET /instance -> 200 {"challenge_id":49,"download_count":0,"nonce":"cade886baccddf350fb9d9191ee16c34","ok":true,"team_id":2109}
+nonce: cade886baccddf350fb9d9191ee16c34
+POST /complete -> 200
+{"challenge_id":49,"marker":"POCTF{49.2109.cade886baccddf350fb9d9191ee16c34.7XSECJKSAFEUN7I2F5EJDF33JN}","team_id":2109}
+└─$ python3 gh_mint.py creds 49
+POST /instance -> 400 {"error":"bad_csrf","message":"Missing or invalid CSRF token. Reload the page.","ok":false}
+```
 
 ![The House Always Misses](assets/the-house-always-misses/figure-1.png)
 
@@ -139,15 +155,50 @@ This is the script that minted the flag. It reads the two credential files, asks
 usage: python gh_mint.py <creds_dir> [cid]
 """
 import json, ssl, urllib.request, urllib.error, re, sys, os
-BASE ="https://pointeroverflowctf.com"
+BASE = "https://pointeroverflowctf.com"
 CREDS = sys.argv[1]
-CID = int(sys.argv[2]) if len(sys.argv) >2elseNone
+CID = int(sys.argv[2]) if len(sys.argv) > 2 else None
 TOKEN = open(os.path.join(CREDS, "game.token")).read().strip()
 TEAMKEY = open(os.path.join(CREDS, "team.key")).read().strip()
-if CID isNone:
+if CID is None:
+    CID = int(re.search(r"-(\d+)-", TOKEN).group(1))
+print("cid", CID)
+print("token", TOKEN)
+print("team key", TEAMKEY)
+ctx = ssl.create_default_context()
+jar = []
+def req(url, headers, data=None, method="GET"):
+    r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method)
+    for k, v in headers.items(): r.add_header(k, v)
+    try:
+        with urllib.request.urlopen(r, timeout=30, context=ctx) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return -1, repr(e)
+H = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY,
+     "Content-Type": "application/json", "User-Agent": "Godot Engine (https://godotengine.org)"}
+# 1. nonce
+st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, None, "GET")
+print("\nGET /instance ->", st, body[:400])
+nonce = None
+try: nonce = json.loads(body).get("nonce")
+except Exception: pass
+if not nonce:
+    st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, "{}", "POST")
+    print("POST /instance ->", st, body[:400])
+    try: nonce = json.loads(body).get("nonce")
+    except Exception: pass
+if not nonce:
+    raise SystemExit("no nonce")
+print("nonce:", nonce)
+CH = dict(H); CH["X-POCTF-CHALLENGE-NONCE"] = nonce
+# 2. complete
+st, body = req(f"{BASE}/api/challenges/{CID}/complete", CH, "{}", "POST")
+print("\nPOST /complete ->", st)
+print(body[:1000])
 ```
-
-CID = int(re.search(r"-(\d+)-", TOKEN).group(1)) print("cid", CID) print("token", TOKEN) print("team key", TEAMKEY) ctx = ssl.create_default_context() jar = [] defreq(url, headers, data=None, method="GET"): r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method) for k, v in headers.items(): r.add_header(k, v) try: with urllib.request.urlopen(r, timeout=30, context=ctx) as resp: return resp.status, resp.read().decode("utf-8", "replace") except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace") exceptExceptionas e: return-1, repr(e) H = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY, "Content-Type": "application/json", "User-Agent": "Godot Engine (https://godotengine.org)"} # 1. nonce st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, None, "GET") print("\nGET /instance ->", st, body[:400]) nonce =None try: nonce = json.loads(body).get("nonce") exceptException: pass ifnot nonce: st, body = req(f"{BASE}/api/challenges/{CID}/instance", H, "{}", "POST") print("POST /instance ->", st, body[:400]) try: nonce = json.loads(body).get("nonce") exceptException: pass ifnot nonce: raiseSystemExit("no nonce") print("nonce:", nonce) CH = dict(H); CH["X-POCTF-CHALLENGE-NONCE"] = nonce # 2. complete st, body = req(f"{BASE}/api/challenges/{CID}/complete", CH, "{}", "POST") print("\nPOST /complete ->", st) print(body[:1000])
 
 ## What Happened Internally
 
@@ -173,3 +224,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{49.2109.cade886baccddf350fb9d9191ee16c34.7XSECJKSAFEUN7I2F5EJDF33JN}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

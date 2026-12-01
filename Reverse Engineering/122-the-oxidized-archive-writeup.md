@@ -5,7 +5,7 @@
 **Wave:** 6  
 **Points:** 145  
 **Flag:** `POCTF{122.2109.cb213dd16381002b.WT4JY2DUWT2TUIYBJ6KFWMXXTT}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -116,13 +116,26 @@ plaintext = archive XOR keystream
 
 ### Step 5: Do it in Python
 
-So the whole cipher is plaintext = archive XOR keystream, where the keystream comes from the PRNG seeded with FNV-1a-64 of the 24 byte string. My solver reads the two blobs straight out of the ELF at the offsets I found, hashes the seed material, drives the generator and prints the result. It gave 59 bytes of flag followed by zero padding out to the 128 byte archive size. ┌──(zham㉳kali)-[~/the-oxidized-archive] └─$ python3 solve.py archive (128 B)  : 86752d92f025d665088dc85cb57b103933b65eaaf2530b9228b92e89f6b07a3c... seed material (24 B): ff0317c961988c8fe81158ed1ff07d46336ab230e2b1240c seed = FNV1a64(seed material) = 0xd9b0bbeead40bf05 key stream                     = d63a6ec6b65ee7573aa3fa6d85423e5a51846f9996373aa41b811fb9c... plaintext (59 B): POCTF{122.2109.cb213dd16381002b.WT4JY2DUWT2TUIYBJ6KFWMXXTT} FLAG: POCTF{122.2109.cb213dd16381002b.WT4JY2DUWT2TUIYBJ6KFWMXXTT}
+So the whole cipher is plaintext = archive XOR keystream, where the keystream comes from the PRNG seeded with FNV-1a-64 of the 24 byte string. My solver reads the two blobs straight out of the ELF at the offsets I found, hashes the seed material, drives the generator and prints the result. It gave 59 bytes of flag followed by zero padding out to the 128 byte archive size.
+
+![Terminal session](assets/the-oxidized-archive/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-oxidized-archive]
+└─$ python3 solve.py
+archive (128 B)  : 86752d92f025d665088dc85cb57b103933b65eaaf2530b9228b92e89f6b07a3c...
+seed material (24 B): ff0317c961988c8fe81158ed1ff07d46336ab230e2b1240c
+seed = FNV1a64(seed material) = 0xd9b0bbeead40bf05
+key stream                     = d63a6ec6b65ee7573aa3fa6d85423e5a51846f9996373aa41b811fb9c...
+plaintext (59 B): POCTF{122.2109.cb213dd16381002b.WT4JY2DUWT2TUIYBJ6KFWMXXTT}
+FLAG: POCTF{122.2109.cb213dd16381002b.WT4JY2DUWT2TUIYBJ6KFWMXXTT}
+```
 
 ### Step 6: Cross-check with a patched copy of the binary
 
 My solver is a reimplementation, so I wanted the shipped code to agree. The conditional jump at vaddr 0x15aa3, which is file offset 0x14aa3, is six bytes, 0f 85 d8 03 00 00, and I turned it into six NOPs. The patched copy printed the same 59 bytes as my script, so the key schedule and the XOR are right. The flag came out offline and I have not submitted it yet.
 
-![Terminal session](assets/the-oxidized-archive/session-5.png)
+![Terminal session](assets/the-oxidized-archive/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-oxidized-archive]
@@ -163,27 +176,27 @@ plaintext = archive XOR keystream
 """
 import pathlib
 import struct
-BIN = pathlib.Path(__file__).resolve().parent /"oxidized_archive"
-ARCHIVE_OFF, ARCHIVE_LEN =0x5480, 128
-SEED_OFF, SEED_LEN =0x5500, 24
-FNV_OFFSET =0xcbf29ce484222325
-FNV_PRIME =0x100000001b3
-PRNG_MUL =0x5851f42d4c957f2d
-PRNG_ADD =0x14057b7ef767814f
-MASK64 = (1<<64) -1
-deffnv1a64(data):
+BIN = pathlib.Path(__file__).resolve().parent / "oxidized_archive"
+ARCHIVE_OFF, ARCHIVE_LEN = 0x5480, 128
+SEED_OFF, SEED_LEN = 0x5500, 24
+FNV_OFFSET = 0xcbf29ce484222325
+FNV_PRIME = 0x100000001b3
+PRNG_MUL = 0x5851f42d4c957f2d
+PRNG_ADD = 0x14057b7ef767814f
+MASK64 = (1 << 64) - 1
+def fnv1a64(data):
     h = FNV_OFFSET
     for c in data:
         h = ((h ^ c) * FNV_PRIME) & MASK64
     return h
-defkeystream(seed, n):
+def keystream(seed, n):
     out = bytearray()
     s = seed & MASK64
     for _ in range(n):
         s = (s * PRNG_MUL + PRNG_ADD) & MASK64
-        out.append((s >>33) &0xff)
+        out.append((s >> 33) & 0xff)
     return bytes(out)
-defvaddr_to_offset(blob, vaddr):
+def vaddr_to_offset(blob, vaddr):
     """Map a virtual address to a file offset using the ELF section table."""
     e_shoff = struct.unpack_from('<Q', blob, 0x28)[0]
     e_shentsize, e_shnum = struct.unpack_from('<HH', blob, 0x3a)
@@ -192,8 +205,8 @@ defvaddr_to_offset(blob, vaddr):
         _, _, _, addr, offset, size = struct.unpack_from('<IIQQQQ', blob, off)
         if addr and addr <= vaddr < addr + size:
             return offset + (vaddr - addr)
-    raiseValueError(f"vaddr {vaddr:#x} not mapped")
-defmain():
+    raise ValueError(f"vaddr {vaddr:#x} not mapped")
+def main():
     blob = BIN.read_bytes()
     archive = blob[ARCHIVE_OFF:ARCHIVE_OFF + ARCHIVE_LEN]
     seed_material = blob[SEED_OFF:SEED_OFF + SEED_LEN]
@@ -224,7 +237,7 @@ defmain():
             print(f"TOKEN MATCHES: {w!r}")
     else:
         print("no dictionary word matches the token hash (the token is a red herring)")
-if __name__ =='__main__':
+if __name__ == '__main__':
     main()
 ```
 
@@ -254,3 +267,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{122.2109.cb213dd16381002b.WT4JY2DUWT2TUIYBJ6KFWMXXTT}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

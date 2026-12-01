@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 137  
 **Flag:** `POCTF{73.2109.CSWZ6XF7NW32XWZG.DQQCSH6XQ7NESAH4YVCUIJZ3E1}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -124,14 +124,85 @@ One script does the whole attack. It verifies the order of the base point, runs 
 
 ```bash
 import json, math, time
-P  =17759930830448937043
-A  =1
-B  =0
+P  = 17759930830448937043
+A  = 1
+B  = 0
 G  = (2, 2130375071143573863)
 Q  = (13082999723298067967, 2763423686212650352)
+N  = P + 1
+FACT = (4, 38603, 121123, 949584469)   # 2^2 * 38603 * 121123 * 949584469
+INF = None
+def add(p, q):
+    if p is INF: return q
+    if q is INF: return p
+    x1,y1 = p; x2,y2 = q
+    if x1 == x2:
+        if (y1 + y2) % P == 0: return INF
+        lam = ((3*x1*x1 + A) * pow(2*y1, -1, P)) % P
+    else:
+        lam = ((y2-y1) * pow(x2-x1, -1, P)) % P
+    x3 = (lam*lam - x1 - x2) % P
+    y3 = (lam*(x1-x3) - y1) % P
+    return (x3, y3)
+def neg(p): return INF if p is INF else (p[0], (-p[1]) % P)
+def mul(k, p):
+    r = INF
+    k = k % N
+    while k:
+        if k & 1: r = add(r, p)
+        p = add(p, p)
+        k >>= 1
+    return r
+def bsgs(base, target, bound):
+    m = math.isqrt(bound) + 1
+    babies = {}
+    cur = INF
+    for j in range(m):
+        babies.setdefault(cur, j)
+        cur = add(cur, base)
+    step = neg(mul(m, base))
+    cur = target
+    for i in range(m + 1):
+        j = babies.get(cur)
+        if j is not None:
+            x = i*m + j
+            if x < bound and mul(x, base) == target:
+                return x
+        cur = add(cur, step)
+    raise ValueError("no dlog found for bound %d" % bound)
+# --- order checks ---
+print("[N]G == O :", mul(N, G) is INF)
+for r in (2, 38603, 121123, 949584469):
+    print("  [N/%d]G != O :" % r, mul(N//r, G) is not INF)
+print("product check:", 4*38603*121123*949584469 == N)
+# --- Pohlig-Hellman ---
+res = {}
+t0 = time.time()
+for r in FACT:
+    s = N // r
+    Gr = mul(s, G); Qr = mul(s, Q)
+    kr = bsgs(Gr, Qr, r)
+    assert mul(kr, Gr) == Qr
+    res[r] = kr
+    print("k mod %-10d = %-12d  (%.1fs)" % (r, kr, time.time()-t0))
+# --- CRT ---
+mod = 1
+for r in FACT: mod *= r
+k = 0
+for r in FACT:
+    part = mod // r
+    k += res[r] * part * pow(part, -1, r)
+k %= mod
+print("\nCRT k =", k)
+print("[k]G =", mul(k, G))
+print("Q    =", Q)
+print("VERIFY [k]G == Q :", mul(k, G) == Q)
+print("k mod N check    :", k < N)
+json.dump({"p":P,"a":A,"b":B,"G":G,"Q":Q,"N":N,
+           "factorization":"4 * 38603 * 121123 * 949584469",
+           "residues":{str(a):b for a,b in res.items()},
+           "k":k}, open(r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p73\solve_result.json","w"), indent=2)
 ```
-
-N  = P +1 FACT = (4, 38603, 121123, 949584469)   # 2^2 * 38603 * 121123 * 949584469 INF =None defadd(p, q): if p is INF: return q if q is INF: return p x1,y1 = p; x2,y2 = q if x1 == x2: if (y1 + y2) % P ==0: return INF lam = ((3*x1*x1 + A) * pow(2*y1, -1, P)) % P else: lam = ((y2-y1) * pow(x2-x1, -1, P)) % P x3 = (lam*lam - x1 - x2) % P y3 = (lam*(x1-x3) - y1) % P return (x3, y3) defneg(p): return INF if p is INF else (p[0], (-p[1]) % P) defmul(k, p): r = INF k = k % N while k: if k &1: r = add(r, p) p = add(p, p) k >>=1 return r defbsgs(base, target, bound): m = math.isqrt(bound) +1 babies = {} cur = INF for j in range(m): babies.setdefault(cur, j) cur = add(cur, base) step = neg(mul(m, base)) cur = target for i in range(m +1): j = babies.get(cur) if j isnotNone: x = i*m + j if x < bound and mul(x, base) == target: return x cur = add(cur, step) raiseValueError("no dlog found for bound %d"% bound) # --- order checks --- print("[N]G == O :", mul(N, G) is INF) for r in (2, 38603, 121123, 949584469): print("  [N/%d]G != O :"% r, mul(N//r, G) isnot INF) print("product check:", 4*38603*121123*949584469== N) # --- Pohlig-Hellman --- res = {} t0 = time.time() for r in FACT: s = N // r Gr = mul(s, G); Qr = mul(s, Q) kr = bsgs(Gr, Qr, r) assert mul(kr, Gr) == Qr res[r] = kr print("k mod %-10d = %-12d  (%.1fs)"% (r, kr, time.time()-t0)) # --- CRT --- mod =1 for r in FACT: mod *= r k =0 for r in FACT: part = mod // r k += res[r] * part * pow(part, -1, r) k %= mod print("\nCRT k =", k) print("[k]G =", mul(k, G)) print("Q    =", Q) print("VERIFY [k]G == Q :", mul(k, G) == Q) print("k mod N check    :", k < N) json.dump({"p":P,"a":A,"b":B,"G":G,"Q":Q,"N":N, "factorization":"4 * 38603 * 121123 * 949584469", "residues":{str(a):b for a,b in res.items()}, "k":k}, open(r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p73\solve_result.json","w"), indent=2)
 
 ## What Happened Internally
 
@@ -156,3 +227,5 @@ Here is the step by step timeline of how the flag came out: 1. I copied the curv
 ```bash
 POCTF{73.2109.CSWZ6XF7NW32XWZG.DQQCSH6XQ7NESAH4YVCUIJZ3E1}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

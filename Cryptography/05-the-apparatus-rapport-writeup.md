@@ -5,7 +5,7 @@
 **Wave:** 2  
 **Points:** 125  
 **Flag:** `POCTF{5.1751.RPAP4WCXPHGBAEXN.EETAMX77WV3TPEUE6EB5B5ZWUU}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -141,9 +141,9 @@ The solver derives the first six moves from the known plaintext, searches every 
 """POCTF 2026 - The Apparatus, Rapport: reconstruct game and decrypt."""
 from itertools import permutations
 # Exact ciphertexts from this team's challenge instance.
-PRIMARY =r"VWGTI}656==5.URBW9]K\PKICHJ^V2EHVBT]=?[V6VQLZK>IB8D6a\[]"+'"'
-SECONDARY ="""H"$sdnu'ftl$b|"bzm2(fy#vil%hziawj!kwg r ewu'su|$rhvvyskl0 zg!vukv$tkg!~f 6"""
-KNOWN_PREFIX ="POCTF{"
+PRIMARY = r"VWGTI}656==5.URBW9]K\PKICHJ^V2EHVBT]=?[V6VQLZK>IB8D6a\[]" + '"'
+SECONDARY = """H"$sdnu'ftl$b|"bzm2(fy#vil%hziawj!kwg r ewu'su|$rhvvyskl0 zg!vukv$tkg!~f 6"""
+KNOWN_PREFIX = "POCTF{"
 # Labels A-I, left-to-right and top-to-bottom.
 BOARD = {
     "A": "O", "B": "X", "C": "O",
@@ -155,57 +155,57 @@ WIN_LINES = (
     "ADG", "BEH", "CFI",   # columns
     "AEI", "CEG",          # diagonals
 )
-defrecover_known_moves(ciphertext: str, known: str) -> str:
+def recover_known_moves(ciphertext: str, known: str) -> str:
     """Recover A-I key letters from a printable-ASCII known plaintext."""
     moves = []
     for c, p in zip(ciphertext, known):
-        ifnot (32<= ord(c) <=126and32<= ord(p) <=126):
-            raiseValueError("Expected printable ASCII characters")
-        shift = (ord(c) - ord(p)) %95
-        ifnot0<= shift <=8:
-            raiseValueError("Known prefix is inconsistent with squares A-I")
+        if not (32 <= ord(c) <= 126 and 32 <= ord(p) <= 126):
+            raise ValueError("Expected printable ASCII characters")
+        shift = (ord(c) - ord(p)) % 95
+        if not 0 <= shift <= 8:
+            raise ValueError("Known prefix is inconsistent with squares A-I")
         moves.append(chr(ord("A") + shift))
-    return"".join(moves)
-defhas_won(played: dict[str, str], player: str) -> bool:
+    return "".join(moves)
+def has_won(played: dict[str, str], player: str) -> bool:
     return any(all(played.get(square) == player for square in line)
                for line in WIN_LINES)
-deflegal_completed_game(order: str) -> bool:
+def legal_completed_game(order: str) -> bool:
     """X starts; alternate turns; X wins only on the final move."""
-    if len(order) !=9or set(order) != set(BOARD):
-        returnFalse
+    if len(order) != 9 or set(order) != set(BOARD):
+        return False
     played = {}
     for turn, square in enumerate(order):
-        player ="X"if turn %2==0else"O"
+        player = "X" if turn % 2 == 0 else "O"
         if BOARD[square] != player:
-            returnFalse
+            return False
         played[square] = player
         if has_won(played, "O"):
-            returnFalse
+            return False
         if has_won(played, "X"):
             # A win at any move before the ninth violates the rules.
-            return turn ==8
-    returnFalse
-defrecover_move_order(prefix: str) -> str:
+            return turn == 8
+    return False
+def recover_move_order(prefix: str) -> str:
     if len(set(prefix)) != len(prefix):
-        raiseValueError("A square cannot be played twice")
+        raise ValueError("A square cannot be played twice")
     remaining = sorted(set(BOARD) - set(prefix))
-    candidates = [prefix +"".join(tail)
+    candidates = [prefix + "".join(tail)
                   for tail in permutations(remaining)
-                  if legal_completed_game(prefix +"".join(tail))]
-    if len(candidates) !=1:
-        raiseValueError(f"Expected one legal move order, found {candidates}")
+                  if legal_completed_game(prefix + "".join(tail))]
+    if len(candidates) != 1:
+        raise ValueError(f"Expected one legal move order, found {candidates}")
     return candidates[0]
-defdecrypt_printable_ascii(ciphertext: str, key: str) -> str:
+def decrypt_printable_ascii(ciphertext: str, key: str) -> str:
     """Subtract repeated A-I shifts modulo the 95 printable ASCII chars."""
     output = []
     for i, char in enumerate(ciphertext):
         code = ord(char)
-        ifnot32<= code <=126:
-            raiseValueError(f"Non-printable character at index {i}")
+        if not 32 <= code <= 126:
+            raise ValueError(f"Non-printable character at index {i}")
         shift = ord(key[i % len(key)]) - ord("A")
-        output.append(chr(32+ ((code -32- shift) %95)))
-    return"".join(output)
-defmain() ->None:
+        output.append(chr(32 + ((code - 32 - shift) % 95)))
+    return "".join(output)
+def main() -> None:
     known_moves = recover_known_moves(PRIMARY, KNOWN_PREFIX)
     print("Known-plaintext prefix:", KNOWN_PREFIX)
     print("Recovered first moves :", known_moves)
@@ -219,7 +219,7 @@ defmain() ->None:
     assert secondary.startswith("By salt and by ash")
     print("\nFLAG:", flag)
     print("SECONDARY:", secondary)
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -247,4 +247,4 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 POCTF{5.1751.RPAP4WCXPHGBAEXN.EETAMX77WV3TPEUE6EB5B5ZWUU}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

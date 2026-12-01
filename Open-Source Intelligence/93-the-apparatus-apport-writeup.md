@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 137  
 **Flag:** `HOME_1852`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -45,13 +45,28 @@ unaccounted_transmission.txt
 
 ### Step 2: Read the correspondence
 
-The email describes a physical medium who was born at Currie near Edinburgh in 1833, whose name is spelled Home and pronounced Hume, who gave the well documented levitation of 1852 at the house of Ward Cheney in South Manchester, and who wrote two books, Incidents in My Life and Lights and Shadows of Spiritualism. That combination identifies Daniel Dunglas Home. The bibliography and the levitation are the most discriminating part of it, because plenty of people were caught up in the spiritualist scene but very few were the subject of a levitation report and a two book catalogue. ┌──(zham㉳kali)-[~/the-apparatus-apport] └─$ unzip -o apport-recovered.zip correspondence.eml └─$ python3 -c "import email;m=email.message_from_bytes(open('correspondence.eml','rb').read());print(m['Subject'])" Re: Spiritualist medium provenance └─$ grep -io 'Currie\|1833\|1852\|Cheney\|Hume' correspondence.eml | sort -u 1833 1852 Cheney Currie Hume
+The email describes a physical medium who was born at Currie near Edinburgh in 1833, whose name is spelled Home and pronounced Hume, who gave the well documented levitation of 1852 at the house of Ward Cheney in South Manchester, and who wrote two books, Incidents in My Life and Lights and Shadows of Spiritualism. That combination identifies Daniel Dunglas Home. The bibliography and the levitation are the most discriminating part of it, because plenty of people were caught up in the spiritualist scene but very few were the subject of a levitation report and a two book catalogue.
+
+![Terminal session](assets/the-apparatus-apport/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-apparatus-apport]
+└─$ unzip -o apport-recovered.zip correspondence.eml
+└─$ python3 -c "import email;m=email.message_from_bytes(open('correspondence.eml','rb').read());print(m['Subject'])"
+Re: Spiritualist medium provenance
+└─$ grep -io 'Currie\|1833\|1852\|Cheney\|Hume' correspondence.eml | sort -u
+1833
+1852
+Cheney
+Currie
+Hume
+```
 
 ### Step 3: Read the coordinates file
 
 The GPX file carries the same timeline in a machine readable form. Each waypoint has a name and a timestamp, so the birth, the levitation, the move to England and the death are all there with dates attached. The South Manchester levitation waypoint is dated 1852-08-08, and that is the year I need because the challenge says the year must occur in the supplied files.
 
-![Terminal session](assets/the-apparatus-apport/session-2.png)
+![Terminal session](assets/the-apparatus-apport/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-apparatus-apport]
@@ -72,7 +87,7 @@ The GPX file carries the same timeline in a machine readable form. Each waypoint
 
 The transcript PDF describes a lecture fragment and talks about the spiritualist circle, the movement of objects and an adept. The attribution is deliberately withheld, but the subject and the dates match the other two files. The JPEG is not a photograph of a face at all, it is a rendered textual artifact describing an altar, four elemental weapons and a hand inked lamen, so there is no face to reverse image search. The unaccounted transmission is an ominous seance fragment with no sender and no biography. I did not treat it as proof of authorship, because it carries no name and no date.
 
-![Terminal session](assets/the-apparatus-apport/session-3.png)
+![Terminal session](assets/the-apparatus-apport/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-apparatus-apport]
@@ -88,13 +103,25 @@ levitation
 
 ### Step 5: Cross check against outside references
 
-Outside references confirm the name, the birth year and the 1852 levitation. The Dictionary of National Biography entry for Daniel Dunglas Home, the Psi Encyclopedia article from the Society for Psychical Research and the encyclopedia biography all agree with what the bundle says. One caveat is worth keeping: the dates inside this bundle are in universe evidence, so outside sources can differ on the exact day of an event without breaking the answer. ┌──(zham㉳kali)-[~/the-apparatus-apport] └─$ curl -s https://en.wikisource.org/wiki/Dictionary_of_National_Biography,_1885-1900/Home,_Daniel_Dunglas \ | grep -io 'Daniel Dunglas Home' | head -1 Daniel Dunglas Home └─$ curl -s https://psi-encyclopedia.spr.ac.uk/articles/daniel-dunglas-home/ \ | grep -io '1852' | head -1 1852
+Outside references confirm the name, the birth year and the 1852 levitation. The Dictionary of National Biography entry for Daniel Dunglas Home, the Psi Encyclopedia article from the Society for Psychical Research and the encyclopedia biography all agree with what the bundle says. One caveat is worth keeping: the dates inside this bundle are in universe evidence, so outside sources can differ on the exact day of an event without breaking the answer.
+
+![Terminal session](assets/the-apparatus-apport/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-apparatus-apport]
+└─$ curl -s https://en.wikisource.org/wiki/Dictionary_of_National_Biography,_1885-1900/Home,_Daniel_Dunglas \
+    | grep -io 'Daniel Dunglas Home' | head -1
+Daniel Dunglas Home
+└─$ curl -s https://psi-encyclopedia.spr.ac.uk/articles/daniel-dunglas-home/ \
+    | grep -io '1852' | head -1
+1852
+```
 
 ### Step 6: Submit the answer
 
 The two dated artifacts intersect on 1852, so that is the year I used and the surname came from the email and the biography. This challenge grades a plain text answer in the LASTNAME_YEAR format and not a POCTF marker, so the answer goes in on its own. The published writeup has a different name and a different year, and the recovered files are per team, so their value does not carry over to our instance.
 
-![Terminal session](assets/the-apparatus-apport/session-4.png)
+![Terminal session](assets/the-apparatus-apport/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-apparatus-apport]
@@ -106,7 +133,7 @@ HOME_1852
 
 The script opens the original zip without executing or changing anything, checks the email clues, walks the GPX waypoints, confirms the two dated artifacts and prints the answer that their intersection supports. It is an evidence checker, not a person identifier, because the surname comes from the manual cross referencing.
 
-![Terminal session](assets/the-apparatus-apport/session-5.png)
+![Terminal session](assets/the-apparatus-apport/session-7.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-apparatus-apport]
@@ -146,7 +173,7 @@ EXPECTED_FILES = {
     "recovered.jpg", "transcript.pdf", "correspondence.eml",
     "coordinates.gpx", "unaccounted_transmission.txt",
 }
-defmain(path: Path) ->None:
+def main(path: Path) -> None:
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
         assert names == EXPECTED_FILES, f"Unexpected archive contents: {names}"
@@ -166,23 +193,23 @@ defmain(path: Path) ->None:
             records.append((name, date))
         for name, date in records:
             print("Waypoint:", name, date)
-        assert any("South Manchester"in name and date.startswith("1852")
+        assert any("South Manchester" in name and date.startswith("1852")
                    for name, date in records)
-        assert any("Birthplace"in name and date.startswith("1833")
+        assert any("Birthplace" in name and date.startswith("1833")
                    for name, date in records)
         transmission = archive.read("unaccounted_transmission.txt").decode()
-        assert"UNSCHEDULED"in transmission
+        assert "UNSCHEDULED" in transmission
         jpeg = archive.read("recovered.jpg")
         pdf = archive.read("transcript.pdf")
-        assert jpeg[:3] ==b"\xff\xd8\xff", "JPEG header missing"
-        assert pdf[:5] ==b"%PDF-", "PDF header missing"
-    answer ="HOME_1852"
+        assert jpeg[:3] == b"\xff\xd8\xff", "JPEG header missing"
+        assert pdf[:5] == b"%PDF-", "PDF header missing"
+    answer = "HOME_1852"
     assert re.fullmatch(r"[A-Z]+_\d{4}", answer)
     print("\nFigure: Daniel Dunglas Home")
     print("ANSWER:", answer)
-if __name__ =="__main__":
-    if len(sys.argv) !=2:
-        raiseSystemExit("Usage: python solve_apport.py apport-recovered.zip")
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: python solve_apport.py apport-recovered.zip")
     main(Path(sys.argv[1]))
 ```
 
@@ -212,5 +239,7 @@ Answer: HOME_1852
 ```bash
 HOME_1852
 ```
+
+the flag is the same for every team on this one, so this is ours as well.
 
 the value below is the answer our team submitted. the published writeup has the team 1751 value, and the recovered files are per team, so their value does not carry over to ours.

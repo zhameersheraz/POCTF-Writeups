@@ -5,7 +5,7 @@
 **Wave:** 3  
 **Points:** 125  
 **Flag:** `POCTF{72.2109.V25CFL27VRAYMUUU.GDQ3NADMKG35I7M5XED6UZGTVI}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -136,26 +136,148 @@ The whole attack is in one script. It repairs the record, recovers D(C) for the 
 D(C3)[10..15] is already known (logged in solve72h.log); recovering the lower
 10 bytes makes P3 = D(C3) ^ C2 fully printable-checkable, which pins the one
 true C2 among the candidates and therefore the exact missing digit.
-```
-
-After that every block is attacked with its now-known predecessor and the flag layout as the candidate alphabet. """ import json, os, re, time, threading, urllib.request, urllib.error from concurrent.futures import ThreadPoolExecutor W =r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\poctf" ART =r"C:\Users\ASUS\Downloads\padding_oracle.py" TOKEN ="OihmzcI906ppJQTIfhrMNRcpoORfV6vc" URL ="https://pointeroverflowctf.com/challenges/consulting-room/oracle" BLOCK =16 LOGF = os.path.join(W, "solve72i.log") BODY = [ord(c) for c in"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567abcdef0123456789"] PREFIX ="POCTF{72.2109." D3_SEED = {15: 0x78, 14: 0x99, 13: 0x71, 12: 0xB2, 11: 0x24, 10: 0x6A} defsay(m): print(m, flush=True) with open(LOGF, "a", encoding="utf8") as f: f.write(m +"\n") classLimiter: def__init__(self, rate=7.0, burst=8): self.rate, self.burst, self.ts, self.lk = rate, burst, [], threading.Lock() deftake(self): whileTrue: with self.lk: now = time.time() self.ts = [t for t in self.ts if now - t <1.0] if len(self.ts) < self.burst: self.ts.append(now) return wait =1.0/ self.rate - (now - self.ts[0]) time.sleep(max(wait, 0.005)) lim = Limiter() defquery(blob): body = json.dumps({"record": blob.hex()}).encode() for attempt in range(14): lim.take() req = urllib.request.Request(URL, data=body, headers={ "User-Agent": "Mozilla/5.0", "Authorization": "Bearer "+ TOKEN, "Content-Type": "application/json"}, method="POST") try: with urllib.request.urlopen(req, timeout=45) as r: return json.loads(r.read().decode()).get("padding") =="valid" except urllib.error.HTTPError as e: raw =b"" try: raw = e.read() exceptException: pass if e.code in (429, 502, 503, 504): time.sleep(0.5+ attempt *0.35) continue if e.code ==400: try: if json.loads(raw.decode()).get("padding") =="invalid": returnFalse exceptException: pass returnFalse returnFalse exceptException: time.sleep(0.6) continue returnFalse pool = ThreadPoolExecutor(max_workers=8) defcrack(prev, target, allowed, label, wide_pos=()): D = [None] * BLOCK P = [None] * BLOCK for pos in range(BLOCK -1, -1, -1): pad = BLOCK - pos defbuild(p): cp = bytearray(prev) for j in range(pos +1, BLOCK): cp[j] = D[j] ^ pad cp[pos] = (p ^ prev[pos]) ^ pad return bytes(cp) + target cand = list(range(256)) if pos in wide_pos else list(allowed[pos]) res = list(pool.map(query, [build(p) for p in cand])) good = [p for p, r in zip(cand, res) if r isTrue] ifnot good: cand = list(range(256)) res = list(pool.map(query, [build(p) for p in cand])) good = [p for p, r in zip(cand, res) if r isTrue] ifnot good: say("  %s: no candidate at pos %d"% (label, pos)) returnNone p = good[0] D[pos] = p ^ prev[pos] P[pos] = p say("    %s pos%2d pad%2d -> %02x %r"% (label, pos, pad, p, chr(p) if32<= p <127else"")) return bytes(P) defmain(): txt = open(ART, encoding="utf8", errors="replace").read() F ="".join(re.findall(r'"([^"]*)"', re.search(r"CIPHERTEXT_HEX\s*=\s*\((.*?)\)", txt, re.S).group(1))) say("=== solve72i run %s ==="% time.strftime("%H:%M:%S")) C3 = bytes.fromhex(F[95:127]) say("--- finish D(C3) positions 9..0 (target %s) ---"% C3.hex()) D3 = [None] * BLOCK for j, v in D3_SEED.items(): D3[j] = v for pos in range(9, -1, -1): pad = BLOCK - pos defbuild(d): cp = bytearray(BLOCK) for j in range(pos +1, BLOCK): cp[j] = D3[j] ^ pad cp[pos] = d ^ pad return bytes(cp) + C3 cand = list(range(256)) res = list(pool.map(query, [build(d) for d in cand])) good = [d for d, r in zip(cand, res) if r isTrue] ifnot good: say("  C3: no candidate at pos %d"% pos) return D3[pos] = good[0] say("    C3 pos%2d D=%02x"% (pos, D3[pos])) cands2 = {} for pos in range(len(F) +1): for ch in"0123456789abcdef": h = F[:pos] + ch + F[pos:] if len(h) !=160: continue bb = bytes.fromhex(h) cands2.setdefault(bb[32:48], []).append((pos, ch)) hits = [] for c2, members in cands2.items():
-
-```bash
+After that every block is attacked with its now-known predecessor and the
+flag layout as the candidate alphabet.
+"""
+import json, os, re, time, threading, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
+W = r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\poctf"
+ART = r"C:\Users\ASUS\Downloads\padding_oracle.py"
+TOKEN = "OihmzcI906ppJQTIfhrMNRcpoORfV6vc"
+URL = "https://pointeroverflowctf.com/challenges/consulting-room/oracle"
+BLOCK = 16
+LOGF = os.path.join(W, "solve72i.log")
+BODY = [ord(c) for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567abcdef0123456789"]
+PREFIX = "POCTF{72.2109."
+D3_SEED = {15: 0x78, 14: 0x99, 13: 0x71, 12: 0xB2, 11: 0x24, 10: 0x6A}
+def say(m):
+    print(m, flush=True)
+    with open(LOGF, "a", encoding="utf8") as f:
+        f.write(m + "\n")
+class Limiter:
+    def __init__(self, rate=7.0, burst=8):
+        self.rate, self.burst, self.ts, self.lk = rate, burst, [], threading.Lock()
+    def take(self):
+        while True:
+            with self.lk:
+                now = time.time()
+                self.ts = [t for t in self.ts if now - t < 1.0]
+                if len(self.ts) < self.burst:
+                    self.ts.append(now)
+                    return
+                wait = 1.0 / self.rate - (now - self.ts[0])
+            time.sleep(max(wait, 0.005))
+lim = Limiter()
+def query(blob):
+    body = json.dumps({"record": blob.hex()}).encode()
+    for attempt in range(14):
+        lim.take()
+        req = urllib.request.Request(URL, data=body, headers={
+            "User-Agent": "Mozilla/5.0",
+            "Authorization": "Bearer " + TOKEN,
+            "Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                return json.loads(r.read().decode()).get("padding") == "valid"
+        except urllib.error.HTTPError as e:
+            raw = b""
+            try:
+                raw = e.read()
+            except Exception:
+                pass
+            if e.code in (429, 502, 503, 504):
+                time.sleep(0.5 + attempt * 0.35)
+                continue
+            if e.code == 400:
+                try:
+                    if json.loads(raw.decode()).get("padding") == "invalid":
+                        return False
+                except Exception:
+                    pass
+                return False
+            return False
+        except Exception:
+            time.sleep(0.6)
+            continue
+    return False
+pool = ThreadPoolExecutor(max_workers=8)
+def crack(prev, target, allowed, label, wide_pos=()):
+    D = [None] * BLOCK
+    P = [None] * BLOCK
+    for pos in range(BLOCK - 1, -1, -1):
+        pad = BLOCK - pos
+        def build(p):
+            cp = bytearray(prev)
+            for j in range(pos + 1, BLOCK):
+                cp[j] = D[j] ^ pad
+            cp[pos] = (p ^ prev[pos]) ^ pad
+            return bytes(cp) + target
+        cand = list(range(256)) if pos in wide_pos else list(allowed[pos])
+        res = list(pool.map(query, [build(p) for p in cand]))
+        good = [p for p, r in zip(cand, res) if r is True]
+        if not good:
+            cand = list(range(256))
+            res = list(pool.map(query, [build(p) for p in cand]))
+            good = [p for p, r in zip(cand, res) if r is True]
+        if not good:
+            say("  %s: no candidate at pos %d" % (label, pos))
+            return None
+        p = good[0]
+        D[pos] = p ^ prev[pos]
+        P[pos] = p
+        say("    %s pos%2d pad%2d -> %02x %r" % (label, pos, pad, p,
+                                                 chr(p) if 32 <= p < 127 else ""))
+    return bytes(P)
+def main():
+    txt = open(ART, encoding="utf8", errors="replace").read()
+    F = "".join(re.findall(r'"([^"]*)"', re.search(r"CIPHERTEXT_HEX\s*=\s*\((.*?)\)", txt, re.S).group(1)))
+    say("=== solve72i run %s ===" % time.strftime("%H:%M:%S"))
+    C3 = bytes.fromhex(F[95:127])
+    say("--- finish D(C3) positions 9..0 (target %s) ---" % C3.hex())
+    D3 = [None] * BLOCK
+    for j, v in D3_SEED.items():
+        D3[j] = v
+    for pos in range(9, -1, -1):
+        pad = BLOCK - pos
+        def build(d):
+            cp = bytearray(BLOCK)
+            for j in range(pos + 1, BLOCK):
+                cp[j] = D3[j] ^ pad
+            cp[pos] = d ^ pad
+            return bytes(cp) + C3
+        cand = list(range(256))
+        res = list(pool.map(query, [build(d) for d in cand]))
+        good = [d for d, r in zip(cand, res) if r is True]
+        if not good:
+            say("  C3: no candidate at pos %d" % pos)
+            return
+        D3[pos] = good[0]
+        say("    C3 pos%2d D=%02x" % (pos, D3[pos]))
+    cands2 = {}
+    for pos in range(len(F) + 1):
+        for ch in "0123456789abcdef":
+            h = F[:pos] + ch + F[pos:]
+            if len(h) != 160:
+                continue
+            bb = bytes.fromhex(h)
+            cands2.setdefault(bb[32:48], []).append((pos, ch))
+    hits = []
+    for c2, members in cands2.items():
         p3 = bytes(D3[i] ^ c2[i] for i in range(BLOCK))
-        if all(32<= x <127for x in p3):
+        if all(32 <= x < 127 for x in p3):
             hits.append((c2, members, p3))
-    say("C2 candidates with fully printable P3: %d"% len(hits))
+    say("C2 candidates with fully printable P3: %d" % len(hits))
     for c2, members, p3 in hits[:6]:
-        say("   C2=%s P3=%r members=%s"% (c2.hex(), p3, members[:3]))
-    ifnot hits:
+        say("   C2=%s P3=%r members=%s" % (c2.hex(), p3, members[:3]))
+    if not hits:
         return
     C2, mem2, P3 = hits[0]
     pos, ch = mem2[0]
-    say("insertion pos=%d ch=%s"% (pos, ch))
+    say("insertion pos=%d ch=%s" % (pos, ch))
     h = F[:pos] + ch + F[pos:]
     bb = bytes.fromhex(h)
-    IV, C1, C2, C3, C4 = (bb[i *16:(i +1) *16] for i in range(5))
-    say("RECORD: %s"% h)
+    IV, C1, C2, C3, C4 = (bb[i * 16:(i + 1) * 16] for i in range(5))
+    say("RECORD: %s" % h)
     allowed1 = [[ord(PREFIX[j])] if j < len(PREFIX) else list(BODY) for j in range(BLOCK)]
     allowed2 = [list(BODY) for _ in range(BLOCK)]
     allowed2[14] = [ord(".")]
@@ -166,37 +288,37 @@ After that every block is attacked with its now-known predecessor and the flag l
         allowed4[j] = [0x06]
     say("--- block 1 (prefix positions 10..13 verified with the full search) ---")
     P1 = crack(IV, C1, allowed1, "blk1", wide_pos=(10, 11, 12, 13))
-    if P1 isNone:
+    if P1 is None:
         return
-    say("P1 = %r"% P1)
+    say("P1 = %r" % P1)
     say("--- block 2 ---")
     P2 = crack(C1, C2, allowed2, "blk2")
-    if P2 isNone:
+    if P2 is None:
         return
     say("--- block 3 ---")
     P3b = crack(C2, C3, allowed3, "blk3")
-    if P3b isNone:
+    if P3b is None:
         return
     say("--- block 4 ---")
     P4 = crack(C3, C4, allowed4, "blk4")
-    if P4 isNone:
+    if P4 is None:
         return
-    say("P2 = %r"% P2)
-    say("P3 = %r"% P3b)
-    say("P4 = %r"% P4)
+    say("P2 = %r" % P2)
+    say("P3 = %r" % P3b)
+    say("P4 = %r" % P4)
     full = P1 + P2 + P3b + P4
-    say("FULL = %r"% full)
+    say("FULL = %r" % full)
     padlen = full[-1]
-    if1<= padlen <=16and full[-padlen:] == bytes([padlen]) * padlen:
+    if 1 <= padlen <= 16 and full[-padlen:] == bytes([padlen]) * padlen:
         t = full[:-padlen].decode("utf8", "replace")
-        say("TEXT: %s"% t)
+        say("TEXT: %s" % t)
         open(os.path.join(W, "consulting_plain.txt"), "w", encoding="utf8").write(t)
         open(os.path.join(W, "consulting_ct.txt"), "w", encoding="utf8").write(h)
         say("saved")
     else:
-        say("padding check failed (last byte %02x)"% full[-1])
-    say("=== solve72i done %s ==="% time.strftime("%H:%M:%S"))
-if __name__ =="__main__":
+        say("padding check failed (last byte %02x)" % full[-1])
+    say("=== solve72i done %s ===" % time.strftime("%H:%M:%S"))
+if __name__ == "__main__":
     main()
 ```
 
@@ -223,3 +345,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the artifa
 ```bash
 POCTF{72.2109.V25CFL27VRAYMUUU.GDQ3NADMKG35I7M5XED6UZGTVI}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

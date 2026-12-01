@@ -5,7 +5,7 @@
 **Wave:** 3  
 **Points:** 120  
 **Flag:** `3RRY3QA2P6ZA6HQK`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -31,13 +31,27 @@ The dump is a Windows minidump. Read its header and its stream list before you s
 
 ### Step 1: Unpack the dump and check the digests
 
-The artifact is a single Windows minidump with a README beside it. The digest of the dump matches the one recorded in the evidence log, so I have the right file. The README says the workstation was LIB-WS-04, Windows 10 22H2 with Firefox 119, and that the session was force terminated by the end of session script. ┌──(zham㉳kali)-[~/what-goes-unwritten] └─$ sha256sum marchetti-2026-14-libws-team-2109.zip f3fb651deb305042524bf832da0c5e97629e9a8db879e52e39b0ee71eccaa825  marchetti-2026-14-libws-team-2109.zip └─$ unzip -q marchetti-2026-14-libws-team-2109.zip └─$ find . -type f -printf '%10s  %p\n' 490  ./README.txt 1974316  ./library-workstation-firefox.dmp └─$ sha256sum library-workstation-firefox.dmp d33662ae8a4dab305d3025d7472c20aec6de65538bf5984526231c8c8d319091  library-workstation-firefox.dmp
+The artifact is a single Windows minidump with a README beside it. The digest of the dump matches the one recorded in the evidence log, so I have the right file. The README says the workstation was LIB-WS-04, Windows 10 22H2 with Firefox 119, and that the session was force terminated by the end of session script.
+
+![Terminal session](assets/what-goes-unwritten/session-1.png)
+
+```bash
+┌──(zham㉳kali)-[~/what-goes-unwritten]
+└─$ sha256sum marchetti-2026-14-libws-team-2109.zip
+f3fb651deb305042524bf832da0c5e97629e9a8db879e52e39b0ee71eccaa825  marchetti-2026-14-libws-team-2109.zip
+└─$ unzip -q marchetti-2026-14-libws-team-2109.zip
+└─$ find . -type f -printf '%10s  %p\n'
+      490  ./README.txt
+  1974316  ./library-workstation-firefox.dmp
+└─$ sha256sum library-workstation-firefox.dmp
+d33662ae8a4dab305d3025d7472c20aec6de65538bf5984526231c8c8d319091  library-workstation-firefox.dmp
+```
 
 ### Step 2: Confirm the file type and list the streams
 
 The first four bytes are MDMP, so it is a Windows minidump and not a raw memory image. The header says it has four streams, and the stream directory names the system information, the thread list, the module list and the Memory64 list. The Memory64 list is the one that says which parts of memory were saved. I never ran the dump, I only read the bytes.
 
-![Terminal session](assets/what-goes-unwritten/session-1.png)
+![Terminal session](assets/what-goes-unwritten/session-2.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-goes-unwritten]
@@ -54,7 +68,7 @@ marker census:
 
 Before I got clever I searched the dump the normal way. The ASCII runs are certificates, user agent strings and addons URLs, none of which help. The interesting text is UTF-16LE, and there are thousands of those runs, all Firefox preferences, URLs and research keywords about the eighth session. The token is not among them, because it is not stored as one piece.
 
-![Terminal session](assets/what-goes-unwritten/session-2.png)
+![Terminal session](assets/what-goes-unwritten/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-goes-unwritten]
@@ -77,7 +91,7 @@ utf16le printable runs: 3757
 
 This is the trick that cracked it. Memory records in the dump are marked, and the routine ones all use the same four byte marker. There are 4389 of those. Exactly two records in the whole file use a different marker, and those two are the interesting ones. Each one is preceded by a 32 bit allocation size and followed by a UTF-16LE string that ends at a UTF-16 NUL.
 
-![Terminal session](assets/what-goes-unwritten/session-3.png)
+![Terminal session](assets/what-goes-unwritten/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-goes-unwritten]
@@ -94,7 +108,7 @@ anomalous records:
 
 The first record holds a session restore token and the first eight characters of the answer. The second record holds the last eight characters with an expiry stamp after them. Joining them in the order they appear in the file gives the full 16 character base32 token. It decodes cleanly to 10 bytes, which confirms that it is a real base32 value and not a coincidence.
 
-![Terminal session](assets/what-goes-unwritten/session-4.png)
+![Terminal session](assets/what-goes-unwritten/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-goes-unwritten]
@@ -109,7 +123,7 @@ decodes to 10 bytes
 
 The page says no POCTF wrapper is required, so I submitted the raw token. The platform answered Correct.
 
-![Terminal session](assets/what-goes-unwritten/session-5.png)
+![Terminal session](assets/what-goes-unwritten/session-6.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/what-goes-unwritten]
@@ -136,9 +150,79 @@ The script reads the minidump header and the stream directory, counts the two ma
 """POCTF 2026 - What Goes Unwritten (id 115, Forensics, wave 3).
 Artifact: marchetti-2026-14-libws-team-2109.zip -> library-workstation-firefox.dmp
           (Windows minidump, MDMP signature)
+The token lives only in Firefox's memory and is stored SPLIT across two tagged records.
+Routine string records in the dump carry the marker 0x5DEDC0DE (bytes DE C0 ED 5D).
+Two anomalous records carry a different marker, 0xDEADB0BA (bytes BA B0 AD DE):
+each is preceded by a 32-bit allocation-size field and followed by a UTF-16LE string
+that ends at a UTF-16 NUL terminator.
+  record A : "...sessionRestoreToken:<8 chars>"
+  record B : "<8 chars>|expires:<unix ts>"
+Join the two eight character fragments in that order to get the 16 char base32 token.
+"""
+import re, struct, sys, zipfile
+ZIP = r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p115\art\marchetti-2026-14-libws-team-2109.zip"
+DMP = r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p115\art\library-workstation-firefox.dmp"
+ROUTINE = bytes.fromhex("dec0ed5d")   # 0x5DEDC0DE
+SPECIAL = bytes.fromhex("bab0adde")   # 0xDEADB0BA
+def mdmp_streams(data):
+    """Walk the MINIDUMP_DIRECTORY and list the streams."""
+    if data[:4] != b"MDMP":
+        raise ValueError("not a minidump, signature=%r" % data[:4])
+    (_sig, _ver, nstreams, _rva, _checksum, _ts, _flags) = struct.unpack("<IIIIIIQ", data[:32])
+    out = []
+    for i in range(nstreams):
+        off = 32 + i * 12
+        stype, dsize, rva = struct.unpack("<III", data[off:off + 12])
+        out.append((stype, dsize, rva))
+    return nstreams, out
+def utf16_at(data, pos, limit=4096):
+    """Decode a NUL terminated UTF-16LE string starting at pos."""
+    end = min(len(data), pos + limit)
+    chars = []
+    for i in range(pos, end - 1, 2):
+        u = data[i] | (data[i + 1] << 8)
+        if u == 0:
+            break
+        chars.append(chr(u))
+    return "".join(chars)
+def main():
+    data = open(DMP, "rb").read()
+    print("dump size:", len(data))
+    n, streams = mdmp_streams(data)
+    print("streams:", n, [(hex(t), d, r) for t, d, r in streams])
+    print("\nmarker census:")
+    print("  routine 0x5DEDC0DE:", data.count(ROUTINE))
+    print("  special 0xDEADB0BA:", data.count(SPECIAL))
+    print("\nanomalous records:")
+    recs = []
+    for m in re.finditer(re.escape(SPECIAL), data):
+        off = m.start()
+        size_field = struct.unpack("<I", data[off - 4:off])[0] if off >= 4 else None
+        txt = utf16_at(data, off + 4)
+        print("  offset 0x%X  alloc_size=%s  text=%r" % (off, size_field, txt[:160]))
+        recs.append((off, size_field, txt))
+    # pull the fragments
+    a = b = None
+    for off, sz, txt in recs:
+        mm = re.search(r"sessionRestoreToken:\s*([A-Z2-7]{8})", txt)
+        if mm and a is None:
+            a = mm.group(1)
+            print("\n  -> sessionRestoreToken fragment: %s (offset 0x%X)" % (a, off))
+        mm2 = re.match(r"\s*([A-Z2-7]{8})\|expires:\d+", txt)
+        if mm2 and b is None:
+            b = mm2.group(1)
+            print("  -> expires-record fragment:   %s (offset 0x%X)" % (b, off))
+    if a and b:
+        tok = a + b
+        print("\nTOKEN = %s   (len %d)" % (tok, len(tok)))
+        import base64
+        print("decodes to %d bytes" % len(base64.b32decode(tok + "=" * ((8 - len(tok) % 8) % 8))))
+        open(r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p115\token.txt", "w").write(tok)
+    else:
+        print("\nfragments not found; dumping all special-record text above for review")
+if __name__ == "__main__":
+    main()
 ```
-
-The token lives only in Firefox's memory and is stored SPLIT across two tagged records. Routine string records in the dump carry the marker 0x5DEDC0DE (bytes DE C0 ED 5D). Two anomalous records carry a different marker, 0xDEADB0BA (bytes BA B0 AD DE): each is preceded by a 32-bit allocation-size field and followed by a UTF-16LE string that ends at a UTF-16 NUL terminator. record A : "...sessionRestoreToken:<8 chars>" record B : "<8 chars>|expires:<unix ts>" Join the two eight character fragments in that order to get the 16 char base32 token. """ import re, struct, sys, zipfile ZIP =r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p115\art\marchetti-2026-14-libws-team-2109.zip" DMP =r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p115\art\library-workstation-firefox.dmp" ROUTINE = bytes.fromhex("dec0ed5d")   # 0x5DEDC0DE SPECIAL = bytes.fromhex("bab0adde")   # 0xDEADB0BA defmdmp_streams(data): """Walk the MINIDUMP_DIRECTORY and list the streams.""" if data[:4] !=b"MDMP": raiseValueError("not a minidump, signature=%r"% data[:4]) (_sig, _ver, nstreams, _rva, _checksum, _ts, _flags) = struct.unpack("<IIIIIIQ", data[:32]) out = [] for i in range(nstreams): off =32+ i *12 stype, dsize, rva = struct.unpack("<III", data[off:off +12]) out.append((stype, dsize, rva)) return nstreams, out defutf16_at(data, pos, limit=4096): """Decode a NUL terminated UTF-16LE string starting at pos.""" end = min(len(data), pos + limit) chars = [] for i in range(pos, end -1, 2): u = data[i] | (data[i +1] <<8) if u ==0: break chars.append(chr(u)) return"".join(chars) defmain(): data = open(DMP, "rb").read() print("dump size:", len(data)) n, streams = mdmp_streams(data) print("streams:", n, [(hex(t), d, r) for t, d, r in streams]) print("\nmarker census:") print("  routine 0x5DEDC0DE:", data.count(ROUTINE)) print("  special 0xDEADB0BA:", data.count(SPECIAL)) print("\nanomalous records:") recs = [] for m in re.finditer(re.escape(SPECIAL), data): off = m.start() size_field = struct.unpack("<I", data[off -4:off])[0] if off >=4elseNone txt = utf16_at(data, off +4) print("  offset 0x%X  alloc_size=%s  text=%r"% (off, size_field, txt[:160])) recs.append((off, size_field, txt)) # pull the fragments a = b =None for off, sz, txt in recs: mm = re.search(r"sessionRestoreToken:\s*([A-Z2-7]{8})", txt) if mm and a isNone: a = mm.group(1) print("\n  -> sessionRestoreToken fragment: %s (offset 0x%X)"% (a, off)) mm2 = re.match(r"\s*([A-Z2-7]{8})\|expires:\d+", txt) if mm2 and b isNone: b = mm2.group(1) print("  -> expires-record fragment:   %s (offset 0x%X)"% (b, off)) if a and b: tok = a + b print("\nTOKEN = %s   (len %d)"% (tok, len(tok))) import base64 print("decodes to %d bytes"% len(base64.b32decode(tok +"="* ((8- len(tok) %8) %8)))) open(r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p115\token.txt", "w").write(tok) else: print("\nfragments not found; dumping all special-record text above for review") if __name__ =="__main__": main()
 
 ## What Happened Internally
 
@@ -164,3 +248,5 @@ Here is the step by step timeline of how the flag came out: 1. I unpacked the ar
 ```bash
 3RRY3QA2P6ZA6HQK
 ```
+
+the flag is the same for every team on this one, so this is ours as well.

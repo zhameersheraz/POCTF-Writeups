@@ -5,7 +5,7 @@
 **Wave:** 4  
 **Points:** 132  
 **Flag:** `POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -123,11 +123,36 @@ opcode histogram: HALT=1, PUSH=177, STORE=59, XOR=59
 
 ### Step 5: Read the buffer at exit
 
-The first block computes 11 XOR 91, which is 0x50, the letter P, and stores it at m[0]. The second one computes 207 XOR 128, which is 0x4f, the letter O, and stores it at m[1]. Every flag byte is the XOR of two constants stored at consecutive indices, and that is the whole invented language of this program, it is a table of obfuscated constants. So I wrote a disassembler and emulator that follow vm.c opcode for opcode, then read the memory array at exit. ┌──(zham㉳kali)-[~/an-invented-language] └─$ python3 ivm.py prog.bin: 1004 bytes, 296 instructions opcode histogram: HALT=1, PUSH=177, STORE=59, XOR=59 --- result --- printed output: b'' (the program never calls putchar) final stack depth: 0 m[0..58] : POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2} m[0..64] hex: 50 4f 43 54 46 7b 31 32 33 2e 32 31 30 39 2e 34 33 30 64 32 38 33 63 62 30 33 65 62 61 39 30 2e 53 4b 52 32 58 45 55 35 5a 36 33 52 4c 47 54 48 34 44 5a 57 4f 44 33 48 45 32 7d 00 FLAG: POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}
+The first block computes 11 XOR 91, which is 0x50, the letter P, and stores it at m[0]. The second one computes 207 XOR 128, which is 0x4f, the letter O, and stores it at m[1]. Every flag byte is the XOR of two constants stored at consecutive indices, and that is the whole invented language of this program, it is a table of obfuscated constants. So I wrote a disassembler and emulator that follow vm.c opcode for opcode, then read the memory array at exit.
+
+![Terminal session](assets/an-invented-language/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/an-invented-language]
+└─$ python3 ivm.py
+prog.bin: 1004 bytes, 296 instructions
+opcode histogram: HALT=1, PUSH=177, STORE=59, XOR=59
+--- result ---
+printed output: b'' (the program never calls putchar)
+final stack depth: 0
+m[0..58] : POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}
+m[0..64] hex: 50 4f 43 54 46 7b 31 32 33 2e 32 31 30 39 2e 34 33 30 64 32 38 33 63 62 30 33 65 62 61 39 30 2e 53 4b 52 32 58 45 55 35 5a 36 33 52 4c 47 54 48 34 44 5a 57 4f 44 33 48 45 32 7d 00
+FLAG: POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}
+```
 
 ### Step 6: Confirm it with the shipped C interpreter
 
-My emulator is a reimplementation, so I also checked the answer with the shipped C code, changed only so it prints the buffer at exit. It printed the same bytes, byte for byte identical to the Python run. Two independent implementations that agree turn a guess into a fact. The flag came out offline and I have not submitted it yet. ┌──(zham㉳kali)-[~/an-invented-language] └─$ gcc -O2 -o ivmi_dump vm_dump.c && ./ivmi_dump prog.bin stack depth at exit: 0 m[0..64] hex: 50 4f 43 54 46 7b 31 32 33 2e 32 31 30 39 2e 34 33 30 64 32 38 33 63 62 30 33 65 62 61 39 30 2e 53 4b 52 32 58 45 55 35 5a 36 33 52 4c 47 54 48 34 44 5a 57 4f 44 33 48 45 32 7d 00 m[0..64] text: POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}.....
+My emulator is a reimplementation, so I also checked the answer with the shipped C code, changed only so it prints the buffer at exit. It printed the same bytes, byte for byte identical to the Python run. Two independent implementations that agree turn a guess into a fact. The flag came out offline and I have not submitted it yet.
+
+![Terminal session](assets/an-invented-language/session-6.png)
+
+```bash
+┌──(zham㉳kali)-[~/an-invented-language]
+└─$ gcc -O2 -o ivmi_dump vm_dump.c && ./ivmi_dump prog.bin
+stack depth at exit: 0
+m[0..64] hex: 50 4f 43 54 46 7b 31 32 33 2e 32 31 30 39 2e 34 33 30 64 32 38 33 63 62 30 33 65 62 61 39 30 2e 53 4b 52 32 58 45 55 35 5a 36 33 52 4c 47 54 48 34 44 5a 57 4f 44 33 48 45 32 7d 00
+m[0..64] text: POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}.....
+```
 
 ![An Invented Language](assets/an-invented-language/figure-1.png)
 
@@ -162,7 +187,7 @@ import struct
 import sys
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-BLOB = HERE /"prog.bin"
+BLOB = HERE / "prog.bin"
 OPS = {
     0x01: ("PUSH", 4),
     0x02: ("POP", 0),
@@ -178,98 +203,98 @@ OPS = {
     0x0C: ("PRINT", 0),
     0x0D: ("HALT", 0),
 }
-defdisassemble(code):
+def disassemble(code):
     out = []
-    k =0
+    k = 0
     while k < len(code):
         off = k
         o = code[k]
-        k +=1
+        k += 1
         name, size = OPS.get(o, ("???", 0))
-        arg =None
+        arg = None
         if size:
             arg = int.from_bytes(code[k:k + size], "little", signed=True)
             k += size
         out.append((off, o, name, arg))
     return out
-defrun(code, trace=False, limit=2_000_000):
+def run(code, trace=False, limit=2_000_000):
     s = []
     m = bytearray(256)
     out = bytearray()
-    k =0
+    k = 0
     n = len(code)
-    steps =0
+    steps = 0
     while k < n:
-        steps +=1
+        steps += 1
         if steps > limit:
-            raiseRuntimeError("step limit")
+            raise RuntimeError("step limit")
         o = code[k]
-        k +=1
-        if o ==0x01:
-            v = int.from_bytes(code[k:k +4], "little", signed=True)
-            k +=4
+        k += 1
+        if o == 0x01:
+            v = int.from_bytes(code[k:k + 4], "little", signed=True)
+            k += 4
             s.append(v)
-        elif o ==0x02:
+        elif o == 0x02:
             s.pop()
-        elif o ==0x03:
+        elif o == 0x03:
             s.append(s[-1])
-        elif o ==0x04:
+        elif o == 0x04:
             a = s.pop()
             b = s.pop()
             s.append(a)
             s.append(b)
-        elif o ==0x05:
+        elif o == 0x05:
             b = s.pop()
             a = s.pop()
-            s.append((a + b) &0xffffffff)
-        elif o ==0x06:
+            s.append((a + b) & 0xffffffff)
+        elif o == 0x06:
             b = s.pop()
             a = s.pop()
-            s.append((a - b) &0xffffffff)
-        elif o ==0x07:
+            s.append((a - b) & 0xffffffff)
+        elif o == 0x07:
             b = s.pop()
             a = s.pop()
             s.append(a ^ b)
-        elif o ==0x08:
+        elif o == 0x08:
             b = s.pop()
             a = s.pop()
             s.append(a & b)
-        elif o ==0x09:
-            r = s.pop() &7
+        elif o == 0x09:
+            r = s.pop() & 7
             a = s.pop()
-            v = a &0xff
+            v = a & 0xff
             if r:
-                v = ((v << r) | (v >> (8- r))) &0xff
+                v = ((v << r) | (v >> (8 - r))) & 0xff
             s.append(v)
-        elif o ==0x0A:
-            s.append(m[s.pop() &0xff])
-        elif o ==0x0B:
-            a = s.pop() &0xff
-            v = s.pop() &0xff
+        elif o == 0x0A:
+            s.append(m[s.pop() & 0xff])
+        elif o == 0x0B:
+            a = s.pop() & 0xff
+            v = s.pop() & 0xff
             m[a] = v
-        elif o ==0x0C:
-            out.append(s.pop() &0xff)
-        elif o ==0x0D:
+        elif o == 0x0C:
+            out.append(s.pop() & 0xff)
+        elif o == 0x0D:
             break
         else:
-            raiseRuntimeError(f"bad opcode {o:#04x} at {k-1}")
+            raise RuntimeError(f"bad opcode {o:#04x} at {k-1}")
     return s, m, bytes(out)
-if __name__ =="__main__":
+if __name__ == "__main__":
     code = BLOB.read_bytes()
     listing = disassemble(code)
     hist = {}
     for _, _, name, _ in listing:
-        hist[name] = hist.get(name, 0) +1
+        hist[name] = hist.get(name, 0) + 1
     print(f"prog.bin: {len(code)} bytes, {len(listing)} instructions")
-    print("opcode histogram:", ", ".join(f"{k}={v}"for k, v in sorted(hist.items())))
+    print("opcode histogram:", ", ".join(f"{k}={v}" for k, v in sorted(hist.items())))
     print()
-    if"--dis"in sys.argv:
+    if "--dis" in sys.argv:
         print("--- disassembly ---")
         for off, o, name, arg in listing:
-            if arg isNone:
+            if arg is None:
                 print(f"{off:04x}  {o:02x}  {name}")
             else:
-                print(f"{off:04x}  {o:02x}  {name} {arg} (0x{arg &0xffffffff:08x})")
+                print(f"{off:04x}  {o:02x}  {name} {arg} (0x{arg & 0xffffffff:08x})")
     stack, mem, out = run(code)
     text = bytes(mem).split(b"\x00")[0]
     print("\n--- result ---")
@@ -304,3 +329,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{123.2109.430d283cb03eba90.SKR2XEU5Z63RLGTH4DZWOD3HE2}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

@@ -5,7 +5,7 @@
 **Wave:** 7  
 **Points:** 140  
 **Flag:** `POCTF{96.2109.716aa1d76ca29e53.3KZVYEF60SUTVRZEFW77QFAYFV}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -177,58 +177,58 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 ANCHOR = (708.5, 202.0)          # bright hull centre in the template
 SCALES = [0.06, 0.08, 0.10, 0.13, 0.16, 0.20, 0.25,
           0.31, 0.38, 0.46, 0.55, 0.66, 0.78, 0.92]
-defdeg2tilef(lat, lon, z):
-    n =2.0** z
-    xf = (lon +180.0) /360.0* n
+def deg2tilef(lat, lon, z):
+    n = 2.0 ** z
+    xf = (lon + 180.0) / 360.0 * n
     r = math.radians(lat)
-    yf = (1.0- math.log(math.tan(r) +1/ math.cos(r)) / math.pi) /2.0* n
+    yf = (1.0 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2.0 * n
     return xf, yf
-deffetch(z, x, y):
+def fetch(z, x, y):
     path = os.path.join(TILE, f"{z}_{x}_{y}.jpg")
-    if os.path.exists(path) and os.path.getsize(path) >500:
+    if os.path.exists(path) and os.path.getsize(path) > 500:
         return path
-    url =f"https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
+    url = f"https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     data = urllib.request.urlopen(req, timeout=45).read()
     with open(path, "wb") as f:
         f.write(data)
     return path
-defload_block(lat, lon, z=16, n=3):
+def load_block(lat, lon, z=16, n=3):
     xf, yf = deg2tilef(lat, lon, z)
     tx, ty = int(xf), int(yf)
-    x0, y0 = tx - n //2, ty - n //2
-    canvas = np.zeros((256* n, 256* n, 3), np.float32)
+    x0, y0 = tx - n // 2, ty - n // 2
+    canvas = np.zeros((256 * n, 256 * n, 3), np.float32)
     for i in range(n):
         for j in range(n):
             p = fetch(z, x0 + i, y0 + j)
-            canvas[j *256:(j +1) *256, i *256:(i +1) *256] = \
+            canvas[j * 256:(j + 1) * 256, i * 256:(i + 1) * 256] = \
                 np.asarray(Image.open(p).convert("RGB")).astype(np.float32)
-    px = (tx - x0) *256+ (xf - tx) *256
-    py = (ty - y0) *256+ (yf - ty) *256
+    px = (tx - x0) * 256 + (xf - tx) * 256
+    py = (ty - y0) * 256 + (yf - ty) * 256
     return canvas, (px, py)
-defboxblur(img, r=1):
-    p = np.pad(img, r +1, mode="edge")
+def boxblur(img, r=1):
+    p = np.pad(img, r + 1, mode="edge")
     c = p.cumsum(axis=0).cumsum(axis=1)
     H, Wd = img.shape
-    s =2* r +1
+    s = 2 * r + 1
     return (c[s:s + H, s:s + Wd] - c[0:H, s:s + Wd]
             - c[s:s + H, 0:Wd] + c[0:H, 0:Wd]) / (s * s)
-defncc(a, b):
+def ncc(a, b):
     a = a - a.mean()
     b = b - b.mean()
     d = math.sqrt(float((a * a).sum()) * float((b * b).sum()))
-    return float((a * b).sum() / d) if d >0else-1.0
-defload_template():
+    return float((a * b).sum() / d) if d > 0 else -1.0
+def load_template():
     tpl = Image.open(os.path.join(W, "satellite_full.png")).convert("RGB")
     a = np.asarray(tpl).astype(np.float32)
     g = a.mean(axis=2)
-    m = g >45
+    m = g > 45
     cols = np.where(m.any(axis=0))[0]
     rows = np.where(m.any(axis=1))[0]
     tpl = tpl.crop((int(cols[0]), int(rows[0]),
-                    int(cols[-1]) +1, int(rows[-1]) +1))
+                    int(cols[-1]) + 1, int(rows[-1]) + 1))
     return np.asarray(tpl).astype(np.float32)
-defmain():
+def main():
     tpl = load_template()
     th, tw = tpl.shape[:2]
     scales = []
@@ -244,7 +244,7 @@ defmain():
     out = []
     for name, lat, lon in candidates:
         blk, tgt = load_block(lat, lon)
-        if blk isNone:
+        if blk is None:
             continue
         bg = boxblur(blk.mean(axis=2), 1)
         best = (-2.0, None)
@@ -254,7 +254,7 @@ defmain():
             y0 = int(round(tgt[1] - ANCHOR[1] * s))
             ax0, ay0 = max(0, x0), max(0, y0)
             ax1, ay1 = min(768, x0 + w), min(768, y0 + h)
-            if ax1 - ax0 <0.55* w or ay1 - ay0 <0.55* h:
+            if ax1 - ax0 < 0.55 * w or ay1 - ay0 < 0.55 * h:
                 continue
             t = tg[ay0 - y0:ay1 - y0, ax0 - x0:ax1 - x0]
             c = ncc(t, bg[ay0:ay1, ax0:ax1])
@@ -267,13 +267,13 @@ defmain():
     print()
     print("best candidate:", out[0][2], out[0][3], out[0][4])
     print("answer: salt  (the Aline Ramos was a salt carrier)")
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
 ## What Happened Internally
 
-Here is the step by step timeline of how the flag came out: 1. I read the challenge page. OSINT, wave 7, 140 points. The subject is a shipwreck with the caption Ex-ship. Non-vessel. Un-boat. 2. I cropped the picture out of the screenshot and zoomed the wreck. Long hull, white bow at the north east end, rust brown midsection, small round object to the south west. 3. My first guesses were Edro III in Cyprus, MV Demetrios II in Paphos and MV Altair in Brazil. I fetched the satellite tiles for all three and ruled all three out. 4. I found the Reddit Google My Map of shipwrecks visible from satellite imagery and pulled its KML, 656 wrecks with coordinates. 5. I filtered the list to the Mediterranean and Brazil and built a contact sheet of tiles for every candidate, but nothing jumped out by eye. 6. So I wrote the matcher instead of eyeballing it, normalised cross correlation of the picture against every candidate block over 14 scales, and downloaded all 5904 tiles first. 7. The matcher put MV Aline Ramos second out of 656, and it was the only plausible entry in the top 30. 8. Google Lens named Tutoia, Maranhao and the Aline Ramos, and its visual matches were full of local news about the same ship. 9. The zoom 17 tiles confirmed it, Google Maps labels the hull Destrocos do Navio Aline Ramos and the town Praia da Barra. 10.The Portuguese sources say she carried natural salt for the Igoronhon salt works and was a salt carrier, so the answer is salt.
+Here is the step by step timeline of how the flag came out: 1. I read the challenge page. OSINT, wave 7, 140 points. The subject is a shipwreck with the caption Ex-ship. Non-vessel. Un-boat. 2. I cropped the picture out of the screenshot and zoomed the wreck. Long hull, white bow at the north east end, rust brown midsection, small round object to the south west. 3. My first guesses were Edro III in Cyprus, MV Demetrios II in Paphos and MV Altair in Brazil. I fetched the satellite tiles for all three and ruled all three out. 4. I found the Reddit Google My Map of shipwrecks visible from satellite imagery and pulled its KML, 656 wrecks with coordinates. 5. I filtered the list to the Mediterranean and Brazil and built a contact sheet of tiles for every candidate, but nothing jumped out by eye. 6. So I wrote the matcher instead of eyeballing it, normalised cross correlation of the picture against every candidate block over 14 scales, and downloaded all 5904 tiles first. 7. The matcher put MV Aline Ramos second out of 656, and it was the only plausible entry in the top 30. 8. Google Lens named Tutoia, Maranhao and the Aline Ramos, and its visual matches were full of local news about the same ship. 9. The zoom 17 tiles confirmed it, Google Maps labels the hull Destrocos do Navio Aline Ramos and the town Praia da Barra. 10. The Portuguese sources say she carried natural salt for the Igoronhon salt works and was a salt carrier, so the answer is salt.
 
 ## Tools Used
 
@@ -298,3 +298,5 @@ Answer: salt
 ```bash
 POCTF{96.2109.716aa1d76ca29e53.3KZVYEF60SUTVRZEFW77QFAYFV}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

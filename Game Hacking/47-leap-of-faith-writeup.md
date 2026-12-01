@@ -5,7 +5,7 @@
 **Wave:** 2  
 **Points:** 87  
 **Flag:** `POCTF{47.2109.5effaf934aeb425bbe7c3c662082563c.MWYE3DEKTROIDA27JCXFVS3N2H}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -140,7 +140,18 @@ goal.gdc is the goal area, it watches for the player entering and then emits goa
 
 ### Step 6: Replay the API
 
-The platform has CSRF protection on POST, so the login call is easier over GET, which is exempt. My script grabs a session and a CSRF token from the site, asks for the instance to get the nonce, then posts an empty JSON object to the complete endpoint. No jump, no hoop, no goal area. Three HTTP requests and the flag is handed over. I ran the whole thing a second time and got the same nonce and the same flag. ┌──(zham㉳kali)-[~/leap-of-faith] └─$ python3 mint.py GET /instance -> 200 {"challenge_id":47,"download_count":0,"nonce":"5effaf934aeb425bbe7c3c662082563c","ok":true,"team_id":2109} nonce: 5effaf934aeb425bbe7c3c662082563c POST /complete [{}] -> 200 {"challenge_id":47,"marker":"POCTF{47.2109.5effaf934aeb425bbe7c3c662082563c.MWYE3DEKTROIDA27JCXFVS3N2H}","team_id":2109}
+The platform has CSRF protection on POST, so the login call is easier over GET, which is exempt. My script grabs a session and a CSRF token from the site, asks for the instance to get the nonce, then posts an empty JSON object to the complete endpoint. No jump, no hoop, no goal area. Three HTTP requests and the flag is handed over. I ran the whole thing a second time and got the same nonce and the same flag.
+
+![Terminal session](assets/leap-of-faith/session-6.png)
+
+```bash
+┌──(zham㉳kali)-[~/leap-of-faith]
+└─$ python3 mint.py
+GET /instance -> 200 {"challenge_id":47,"download_count":0,"nonce":"5effaf934aeb425bbe7c3c662082563c","ok":true,"team_id":2109}
+nonce: 5effaf934aeb425bbe7c3c662082563c
+POST /complete [{}] -> 200
+   {"challenge_id":47,"marker":"POCTF{47.2109.5effaf934aeb425bbe7c3c662082563c.MWYE3DEKTROIDA27JCXFVS3N2H}","team_id":2109}
+```
 
 ![Leap of Faith](assets/leap-of-faith/figure-1.png)
 
@@ -152,11 +163,74 @@ Leap of Faith, attack flow
 
 ### Method 1: The Script (automated)
 
-This is the script that minted the flag. It grabs a session and a CSRF token from the site, asks for the instance to get the nonce, then posts to the complete endpoint and prints the marker. """POCTF Leap of Faith (cid 47): get nonce + CSRF, then mint the flag.""" import json, ssl, urllib.request, urllib.error, http.cookiejar, re, base64 BASE ="https://pointeroverflowctf.com" CID =47 W =r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\leap\creds" TOKEN = open(W +r"\game.token").read().strip() TEAMKEY = open(W +r"\team.key").read().strip() ctx = ssl.create_default_context() UA ="Godot Engine (https://godotengine.org)" jar = http.cookiejar.CookieJar() op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), urllib.request.HTTPSHandler(context=ctx)) defreq(url, headers, data=None, method="POST"): r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method) for k, v in headers.items(): r.add_header(k, v) try: with op.open(r, timeout=30) as resp: return resp.status, resp.read().decode("utf-8", "replace") except urllib.error.HTTPError as e: return e.code, e.read().decode("utf-8", "replace") exceptExceptionas e: return-1, repr(e) # 1. session + csrf token from the site st, html = req(BASE +"/", {"User-Agent": UA}, None, "GET") m = re.search(r'name="csrf-token" content="([^"]+)"', html) csrf = m.group(1) if m elseNone sess = next((c.value for c in jar if c.name =="session"), None) print("GET / ->", st, "csrf:", csrf, "session:", (sess or"")[:40]) GH = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY, "Content-Type": "application/json", "User-Agent": UA} if csrf: GH["X-CSRFToken"] = csrf # 2. nonce st, body = req(f"{BASE}/api/challenges/{CID}/instance", GH, "{}") print("\nPOST /instance ->", st, body[:400]) nonce =None try: nonce = json.loads(body).get("nonce") exceptException: pass ifnot nonce: st, body = req(f"{BASE}/api/challenges/{CID}/instance", GH, None, "GET") print("GET /instance ->", st, body[:400]) try: nonce = json.loads(body).get("nonce") exceptException: pass print("nonce:", nonce) ifnot nonce: raiseSystemExit("no nonce") CH = dict(GH); CH["X-POCTF-CHALLENGE-NONCE"] = nonce # 3. complete: try a few body shapes bodies = [ ("{}", "{}"), ("marker empty", '{"marker": ""}'), ("marker nonce", json.dumps({"marker": nonce})), ("marker team", json.dumps({"marker": TEAMKEY})), ("marker token", json.dumps({"marker": TOKEN})), ] for label, b in bodies: st, body = req(f"{BASE}/api/challenges/{CID}/complete", CH, b) print(f"\nPOST /complete [{label}] -> {st}\n   {body[:600]}") if"POCTF{"in body: print("\n*** FLAG FOUND ***") break
+This is the script that minted the flag. It grabs a session and a CSRF token from the site, asks for the instance to get the nonce, then posts to the complete endpoint and prints the marker.
+
+```bash
+"""POCTF Leap of Faith (cid 47): get nonce + CSRF, then mint the flag."""
+import json, ssl, urllib.request, urllib.error, http.cookiejar, re, base64
+BASE = "https://pointeroverflowctf.com"
+CID = 47
+W = r"C:\Users\ASUS\.minimax\sessions\mvs_b4ef95fd2f244fd7b6a272e84160b84d\workspace\poctf\leap\creds"
+TOKEN = open(W + r"\game.token").read().strip()
+TEAMKEY = open(W + r"\team.key").read().strip()
+ctx = ssl.create_default_context()
+UA = "Godot Engine (https://godotengine.org)"
+jar = http.cookiejar.CookieJar()
+op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar),
+                                 urllib.request.HTTPSHandler(context=ctx))
+def req(url, headers, data=None, method="POST"):
+    r = urllib.request.Request(url, data=data.encode() if isinstance(data, str) else data, method=method)
+    for k, v in headers.items(): r.add_header(k, v)
+    try:
+        with op.open(r, timeout=30) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return -1, repr(e)
+# 1. session + csrf token from the site
+st, html = req(BASE + "/", {"User-Agent": UA}, None, "GET")
+m = re.search(r'name="csrf-token" content="([^"]+)"', html)
+csrf = m.group(1) if m else None
+sess = next((c.value for c in jar if c.name == "session"), None)
+print("GET / ->", st, "csrf:", csrf, "session:", (sess or "")[:40])
+GH = {"X-POCTF-GAME-TOKEN": TOKEN, "X-POCTF-TEAM-KEY": TEAMKEY,
+      "Content-Type": "application/json", "User-Agent": UA}
+if csrf: GH["X-CSRFToken"] = csrf
+# 2. nonce
+st, body = req(f"{BASE}/api/challenges/{CID}/instance", GH, "{}")
+print("\nPOST /instance ->", st, body[:400])
+nonce = None
+try: nonce = json.loads(body).get("nonce")
+except Exception: pass
+if not nonce:
+    st, body = req(f"{BASE}/api/challenges/{CID}/instance", GH, None, "GET")
+    print("GET /instance ->", st, body[:400])
+    try: nonce = json.loads(body).get("nonce")
+    except Exception: pass
+print("nonce:", nonce)
+if not nonce:
+    raise SystemExit("no nonce")
+CH = dict(GH); CH["X-POCTF-CHALLENGE-NONCE"] = nonce
+# 3. complete: try a few body shapes
+bodies = [
+    ("{}", "{}"),
+    ("marker empty", '{"marker": ""}'),
+    ("marker nonce", json.dumps({"marker": nonce})),
+    ("marker team", json.dumps({"marker": TEAMKEY})),
+    ("marker token", json.dumps({"marker": TOKEN})),
+]
+for label, b in bodies:
+    st, body = req(f"{BASE}/api/challenges/{CID}/complete", CH, b)
+    print(f"\nPOST /complete [{label}] -> {st}\n   {body[:600]}")
+    if "POCTF{" in body:
+        print("\n*** FLAG FOUND ***")
+        break
+```
 
 ## What Happened Internally
 
-Here is the step by step timeline of how the flag came out: 1. I read the challenge page. Game Hacking, wave 2, 87 points. The note about the wrong binary being uploaded means the binary on the page is the trivialising one. 2. I checked the hashes. The binary in Downloads matched the page exactly, and the credentials bundle had the right contents even though its own hash did not match the page. 3. I read game.token and team.key. The token says POCTF-GAME-1-47, so the challenge id is 47, and the team key confirms team 2109. 4. I searched the executable for GDPC and found the pack header at 109228032, Godot 4.7.1, pack format 4. 5. I worked out the index layout, the file count 79, the index sitting at the end of the pack, and the entries with path, offset, size and MD5. 6. I extracted all 79 files and every MD5 matched. The scripts came out as .gdc files. 7. I decompressed the .gdc files with zstd and dumped the printable strings. The three API paths, the header names and the field names nonce and marker were all in there. 8. I wrote a constant table scanner to pull the literal values in order, which gave the challenge id 47 and the empty {} body. 9. I read the goal and the controller scripts and confirmed the win check is entirely client side. 10.I called the API. The POST to the instance endpoint was blocked by the platform CSRF middleware, so I used GET for the nonce and POST for the complete call. I got the flag, then ran the whole thing a second time and got the same nonce and the same flag.
+Here is the step by step timeline of how the flag came out: 1. I read the challenge page. Game Hacking, wave 2, 87 points. The note about the wrong binary being uploaded means the binary on the page is the trivialising one. 2. I checked the hashes. The binary in Downloads matched the page exactly, and the credentials bundle had the right contents even though its own hash did not match the page. 3. I read game.token and team.key. The token says POCTF-GAME-1-47, so the challenge id is 47, and the team key confirms team 2109. 4. I searched the executable for GDPC and found the pack header at 109228032, Godot 4.7.1, pack format 4. 5. I worked out the index layout, the file count 79, the index sitting at the end of the pack, and the entries with path, offset, size and MD5. 6. I extracted all 79 files and every MD5 matched. The scripts came out as .gdc files. 7. I decompressed the .gdc files with zstd and dumped the printable strings. The three API paths, the header names and the field names nonce and marker were all in there. 8. I wrote a constant table scanner to pull the literal values in order, which gave the challenge id 47 and the empty {} body. 9. I read the goal and the controller scripts and confirmed the win check is entirely client side. 10. I called the API. The POST to the instance endpoint was blocked by the platform CSRF middleware, so I used GET for the nonce and POST for the complete call. I got the flag, then ran the whole thing a second time and got the same nonce and the same flag.
 
 ## Tools Used
 
@@ -180,3 +254,5 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{47.2109.5effaf934aeb425bbe7c3c662082563c.MWYE3DEKTROIDA27JCXFVS3N2H}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

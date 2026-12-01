@@ -5,7 +5,7 @@
 **Wave:** 1  
 **Points:** 95  
 **Flag:** `POCTF{2.2109.EWUEEU6QZ5C7OZQF.53AYRE4IRH4CDI2SNFTHXYODHK}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -43,13 +43,21 @@ CIPHERTEXT = "GUQHB{2.2109.AZOOWM6OW5G7EBQZ.53VKBW4YNO4GPS2ORQPLDIQSBI}"
 
 ### Step 2: Find the key on the border
 
-The page is a scanned letter with a decorated border, and six of the border labels are marked with a star. I read them clockwise starting at the upper left edge, and I took the first letter of each word. The order is upper left, upper right, right, lower right, lower left, left. That gave VISAGE. The last one was the hardest, because the left border label is cut off, but it reads Elder, so the letter is E. ┌──(zham㉳kali)-[~/letters-never-sent] └─$ grep -n 'KEY =' letters_never_sent.py 4:KEY = "VISAGE"   # Violet, Iris, S-word, Anchor, G-word, Elder  (clockwise from upper-left)
+The page is a scanned letter with a decorated border, and six of the border labels are marked with a star. I read them clockwise starting at the upper left edge, and I took the first letter of each word. The order is upper left, upper right, right, lower right, lower left, left. That gave VISAGE. The last one was the hardest, because the left border label is cut off, but it reads Elder, so the letter is E.
+
+![Terminal session](assets/letters-never-sent/session-2.png)
+
+```bash
+┌──(zham㉳kali)-[~/letters-never-sent]
+└─$ grep -n 'KEY =' letters_never_sent.py
+4:KEY = "VISAGE"   # Violet, Iris, S-word, Anchor, G-word, Elder  (clockwise from upper-left)
+```
 
 ### Step 3: Work out the cipher and test it
 
 A flag always starts with POCTF, so the first five cipher characters GUQHB are a crib. With the key VISAGE, subtracting the cipher from the key gives POCTF straight away, so the cipher is Beaufort. The other thing the crib settled is that the key only steps on capital letters. If it stepped on every character, the digits in 2.2109 would push the key out of place and the crib would not line up.
 
-![Terminal session](assets/letters-never-sent/session-2.png)
+![Terminal session](assets/letters-never-sent/session-3.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/letters-never-sent]
@@ -62,7 +70,7 @@ crib       : POCTF (expect POCTF)
 
 Now I decrypted the whole message. Both body parts came out as base32, which is the check I wanted. That check also settled the one thing that had me stuck, because two round glyphs in the second body part are capital O and not zero. My earlier attempt used a digit zero there and it was rejected. A zero is impossible in base32 anyway.
 
-![Terminal session](assets/letters-never-sent/session-3.png)
+![Terminal session](assets/letters-never-sent/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/letters-never-sent]
@@ -79,7 +87,7 @@ False True
 
 The decrypted message is the flag, with a 16 character first body part and a 26 character second one. The first submission came back refused. The value itself is not in doubt, the copy was: I had read four glyphs off the page wrongly, a 6 as a G, a 6 as an O and two zeros as the letter O. So I re-read the page against the on-page zero, which is a narrow slashed glyph while the letter O is a wide round oval, and copied the string again from a plain text file so nothing could be mangled on the way.
 
-![Terminal session](assets/letters-never-sent/session-4.png)
+![Terminal session](assets/letters-never-sent/session-5.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/letters-never-sent]
@@ -104,19 +112,19 @@ The whole solve is one short script. It decrypts with Beaufort, checks the crib 
 ```bash
 # -*- coding: utf-8 -*-
 """POCTF 2026 - Letters Never Sent (id 2). Beaufort, key advances on letters only."""
-CIPHERTEXT ="GUQHB{2.2109.AZOOWM6OW5G7EBQZ.53VKBW4YNO4GPS2ORQPLDIQSBI}"
-KEY ="VISAGE"# Violet, Iris, S-word, Anchor, G-word, Elder  (clockwise from upper-left)
-KNOWN ="POCTF"
-defbeaufort(text, key):
+CIPHERTEXT = "GUQHB{2.2109.AZOOWM6OW5G7EBQZ.53VKBW4YNO4GPS2ORQPLDIQSBI}"
+KEY = "VISAGE"   # Violet, Iris, S-word, Anchor, G-word, Elder  (clockwise from upper-left)
+KNOWN = "POCTF"
+def beaufort(text, key):
     out=[]; i=0
     for ch in text:
-        if"A"<= ch <="Z":
+        if "A" <= ch <= "Z":
             k=ord(key[i%len(key)])-65
             out.append(chr(65+(k-(ord(ch)-65))%26)); i+=1
         else:
             out.append(ch)
-    return"".join(out)
-if __name__ =="__main__":
+    return "".join(out)
+if __name__ == "__main__":
     print("ciphertext:", CIPHERTEXT)
     print("crib       :", beaufort(CIPHERTEXT[:5], KEY), "(expect", KNOWN+")")
     flag = beaufort(CIPHERTEXT, KEY)
@@ -151,3 +159,5 @@ Here is the step by step timeline of how the flag came out: 1. I opened the chal
 ```bash
 POCTF{2.2109.EWUEEU6QZ5C7OZQF.53AYRE4IRH4CDI2SNFTHXYODHK}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

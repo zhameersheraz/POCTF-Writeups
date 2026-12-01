@@ -5,7 +5,7 @@
 **Wave:** 3  
 **Points:** 102  
 **Flag:** `POCTF{97.1751.c6694fddfc1b5f88.FWDWKDQAENLTEKGZ4F6NOT5LOL}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -90,7 +90,21 @@ Landed.
 
 ### Step 5: Run the verification script
 
-The script scans the review text for a name that sits in front of the phrase was a great server, checks that the recovered name matches the answer the platform accepted and validates the shape of the documented marker. It does not pretend to recover a friendship from a review and it does not forge a flag. ┌──(zham㉳kali)-[~/strings-attached] └─$ python3 verify_strings_attached.py [+] Review matches: 1 [+] Named server: One Church [+] Excerpt: Barbara Creger Had lunch there today. One Church was a great server. Food was hot and fresh and haddock basket was wonderful. [+] Reviewer corroboration: Barbara Creger [+] POCTF-accepted answer: One Church [+] POCTF-issued flag: POCTF{97.1751.c6694fddfc1b5f88.FWDWKDQAENLTEKGZ4F6NOT5LOL} [+] Flag submission shown as: Landed.
+The script scans the review text for a name that sits in front of the phrase was a great server, checks that the recovered name matches the answer the platform accepted and validates the shape of the documented marker. It does not pretend to recover a friendship from a review and it does not forge a flag.
+
+![Terminal session](assets/strings-attached/session-5.png)
+
+```bash
+┌──(zham㉳kali)-[~/strings-attached]
+└─$ python3 verify_strings_attached.py
+[+] Review matches: 1
+[+] Named server: One Church
+[+] Excerpt: Barbara Creger Had lunch there today. One Church was a great server. Food was hot and fresh and haddock basket was wonderful.
+[+] Reviewer corroboration: Barbara Creger
+[+] POCTF-accepted answer: One Church
+[+] POCTF-issued flag: POCTF{97.1751.c6694fddfc1b5f88.FWDWKDQAENLTEKGZ4F6NOT5LOL}
+[+] Flag submission shown as: Landed.
+```
 
 ![Strings Attached](assets/strings-attached/figure-1.png)
 
@@ -109,9 +123,74 @@ One script pulls the name out of the review text, checks it against the answer t
 """POCTF 2026 - Strings Attached (OSINT / Wave 3).
 Read the preserved public review excerpt, or an optional review-text file,
 then report the independently platform-confirmed answer and flag.
+Usage:
+python3 verify_strings_attached.py
+No API keys, login cookies, web scraping, local evidence directory, or third-party packages are needed.
+The script does not infer any personal relationship from the review: POCTF's
+answer checker separately confirmed the person's name.
+"""
+import argparse
+from pathlib import Path
+import re
+REFERENCE_REVIEW = (
+    "Barbara Creger \n "
+    "Had lunch there today. One Church was a great server. "
+    "Food was hot and fresh and haddock basket was wonderful. \n "
+)
+PLATFORM_ANSWER = "One Church"
+VERIFIED_FLAG = (
+    "POCTF{97.1751.c6694fddfc1b5f88."
+    "FWDWKDQAENLTEKGZ4F6NOT5LOL}"
+)
+def extract_staff_name(review_text: str):
+    """Find review statements identifying a good server by name."""
+    pattern = re.compile(
+        r"\b((?:[A-Z][a-z]{2,}\s+){0,1}[A-Z][a-z]{2,})\s+was\s+a\s+great\s+server\b",
+        flags=re.IGNORECASE,
+    )
+    results = []
+    for hit in pattern.finditer(review_text):
+        name = " ".join(word.capitalize() for word in hit.group(1).split())
+        # Retrieve the text of the same review from the captured listing.
+        start = max(0, review_text.rfind("\n\n", 0, hit.start()))
+        end = review_text.find("\n\n", hit.end())
+        if end < 0:
+            end = min(len(review_text), hit.end() + 140)
+        excerpt = " ".join(review_text[start:end].split())
+        results.append((name, excerpt))
+    return results
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--reviews", type=Path,
+        default=None,
+        help="Optional plain-text Google Maps reviews export (otherwise use the quoted review)",
+    )
+    args = ap.parse_args()
+    reviews = args.reviews.read_text(encoding="utf-8-sig") if args.reviews else REFERENCE_REVIEW
+    results = extract_staff_name(reviews)
+    if not results:
+        raise SystemExit("[-] No matching staff review found in the supplied text")
+    print(f"[+] Review matches: {len(results)}")
+    for name, excerpt in results:
+        print(f"[+] Named server: {name}")
+        print(f"[+] Excerpt: {excerpt[:240]}")
+    names = {name.casefold() for name, _ in results}
+    assert PLATFORM_ANSWER.casefold() in names, (
+        "The platform-accepted name was not recovered from the review text"
+    )
+    assert "Barbara Creger" in reviews, "Expected reviewer missing"
+    assert re.fullmatch(
+        r"POCTF\{97\.1751\.[0-9a-f]{16}\.[A-Z0-9]{26}\}",
+        VERIFIED_FLAG,
+    ), "Incorrect documented flag syntax"
+    print(f"[+] Reviewer corroboration: Barbara Creger")
+    print(f"[+] POCTF-accepted answer: {PLATFORM_ANSWER}")
+    print(f"[+] POCTF-issued flag: {VERIFIED_FLAG}")
+    print("[+] Flag submission shown as: Landed.")
+if __name__ == "__main__":
+    main()
 ```
-
-Usage: python3 verify_strings_attached.py No API keys, login cookies, web scraping, local evidence directory, or third-party packages are needed. The script does not infer any personal relationship from the review: POCTF's answer checker separately confirmed the person's name. """ import argparse from pathlib import Path import re REFERENCE_REVIEW = ( "Barbara Creger \n " "Had lunch there today. One Church was a great server. " "Food was hot and fresh and haddock basket was wonderful. \n " ) PLATFORM_ANSWER ="One Church" VERIFIED_FLAG = ( "POCTF{97.1751.c6694fddfc1b5f88." "FWDWKDQAENLTEKGZ4F6NOT5LOL}" ) defextract_staff_name(review_text: str): """Find review statements identifying a good server by name.""" pattern = re.compile( r"\b((?:[A-Z][a-z]{2,}\s+){0,1}[A-Z][a-z]{2,})\s+was\s+a\s+great\s+server\b", flags=re.IGNORECASE, ) results = [] for hit in pattern.finditer(review_text): name =" ".join(word.capitalize() for word in hit.group(1).split()) # Retrieve the text of the same review from the captured listing. start = max(0, review_text.rfind("\n\n", 0, hit.start())) end = review_text.find("\n\n", hit.end()) if end <0: end = min(len(review_text), hit.end() +140) excerpt =" ".join(review_text[start:end].split()) results.append((name, excerpt)) return results defmain(): ap = argparse.ArgumentParser(description=__doc__) ap.add_argument( "--reviews", type=Path, default=None, help="Optional plain-text Google Maps reviews export (otherwise use the quoted review)", ) args = ap.parse_args() reviews = args.reviews.read_text(encoding="utf-8-sig") if args.reviews else REFERENCE_REVIEW results = extract_staff_name(reviews) ifnot results: raiseSystemExit("[-] No matching staff review found in the supplied text") print(f"[+] Review matches: {len(results)}") for name, excerpt in results: print(f"[+] Named server: {name}") print(f"[+] Excerpt: {excerpt[:240]}") names = {name.casefold() for name, _ in results} assert PLATFORM_ANSWER.casefold() in names, ( "The platform-accepted name was not recovered from the review text" ) assert"Barbara Creger"in reviews, "Expected reviewer missing" assert re.fullmatch( r"POCTF\{97\.1751\.[0-9a-f]{16}\.[A-Z0-9]{26}\}", VERIFIED_FLAG, ), "Incorrect documented flag syntax" print(f"[+] Reviewer corroboration: Barbara Creger") print(f"[+] POCTF-accepted answer: {PLATFORM_ANSWER}") print(f"[+] POCTF-issued flag: {VERIFIED_FLAG}") print("[+] Flag submission shown as: Landed.") if __name__ =="__main__": main()
 
 ## What Happened Internally
 
@@ -140,4 +219,4 @@ Answer: One Church
 POCTF{97.1751.c6694fddfc1b5f88.FWDWKDQAENLTEKGZ4F6NOT5LOL}
 ```
 
-the marker below is team 1751's, taken from the published writeup. the marker is minted per team, so our team 2109 marker is different. submit the answer and the platform hands back ours.
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.

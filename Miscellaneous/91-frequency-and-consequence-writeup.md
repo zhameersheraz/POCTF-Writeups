@@ -5,7 +5,7 @@
 **Wave:** 2  
 **Points:** 121  
 **Flag:** `POCTF{EHEZKBO3JN4KFWZH}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -136,41 +136,87 @@ Spectrogram of signal-team-2109.wav with the 32 permitted tones drawn on top. Th
 
 ### Method 1: The Script (automated)
 
-The whole decode is in one script. It reads the WAV, sweeps the slot offset, projects every slot on the 32 permitted frequencies and writes the nonce and the flag to a file. """POCTF 2026 - Frequency and Consequence (id 91, Misc, wave 2). Artifact: signal-team-2109.wav  (mono, 16-bit PCM, 44100 Hz, 9.0 s) 16 consecutive base32 characters, each a constant tone in one 500 ms slot, back to back: freq(ch) = 500 + 50 * index(ch)   Hz index(A)=0 .. index(Z)=25, index(2)=26 .. index(7)=31 A=500 Hz, B=550, ... Z=1750, 2=1800, 3=1850, 4=1900, 5=1950, 6=2000, 7=2050 The recording is broadband hiss at roughly -6 dB SNR, so we do a targeted discrete Fourier transform: for each slot take the central 300 ms (skipping the 100 ms at each edge where a tone may transition), project onto each of the 32 permitted frequencies, and keep the strongest. A window sweep over the slot offset picks the alignment that maximises the peak margin, so no assumption about the exact start time is needed. """ import os, sys, wave import numpy as np WAV =r"C:\Users\ASUS\.minimax\v2\assets\2026\11\24\15-30-04-499-asset_20261124-153004-499_b7b4da549d55_4e40442c-signal-team-2109.wav" OUT =r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p91" ALPHA ="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" FREQS = np.array([500.0+50.0* i for i in range(32)]) SLOT =0.5 NCHARS =16 defload(path): w = wave.open(path) sr = w.getframerate() n = w.getnframes() ch = w.getnchannels() d = np.frombuffer(w.readframes(n), dtype="<i2").astype(float) if ch ==2: d = d.reshape(-1, 2).mean(axis=1) return d /32768.0, sr defmag(x, sr, f): """Exact-frequency DFT magnitude of x at frequency f.""" n = len(x) t = np.arange(n) / sr return np.abs((x * np.exp(-2j * np.pi * f * t)).sum()) *2.0/ n defdecode(x, sr, offset): chars = [] rows = [] for i in range(NCHARS): start = offset + i * SLOT a = int(round((start +0.1) * sr)) b = int(round((start +0.4) * sr)) seg = x[a:b] if len(seg) <100: returnNone, None, 0 mags = np.array([mag(seg, sr, f) for f in FREQS]) order = np.argsort(mags)[::-1]
+The whole decode is in one script. It reads the WAV, sweeps the slot offset, projects every slot on the 32 permitted frequencies and writes the nonce and the flag to a file.
 
 ```bash
+"""POCTF 2026 - Frequency and Consequence (id 91, Misc, wave 2).
+Artifact: signal-team-2109.wav  (mono, 16-bit PCM, 44100 Hz, 9.0 s)
+16 consecutive base32 characters, each a constant tone in one 500 ms slot, back to back:
+    freq(ch) = 500 + 50 * index(ch)   Hz
+    index(A)=0 .. index(Z)=25, index(2)=26 .. index(7)=31
+    A=500 Hz, B=550, ... Z=1750, 2=1800, 3=1850, 4=1900, 5=1950, 6=2000, 7=2050
+The recording is broadband hiss at roughly -6 dB SNR, so we do a targeted discrete Fourier
+transform: for each slot take the central 300 ms (skipping the 100 ms at each edge where a
+tone may transition), project onto each of the 32 permitted frequencies, and keep the strongest.
+A window sweep over the slot offset picks the alignment that maximises the peak margin, so no
+assumption about the exact start time is needed.
+"""
+import os, sys, wave
+import numpy as np
+WAV = r"C:\Users\ASUS\.minimax\v2\assets\2026\11\24\15-30-04-499-asset_20261124-153004-499_b7b4da549d55_4e40442c-signal-team-2109.wav"
+OUT = r"C:\Users\ASUS\.minimax\sessions\mvs_959418e9eca74f599f08fbd52ab23632\workspace\par\p91"
+ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+FREQS = np.array([500.0 + 50.0 * i for i in range(32)])
+SLOT = 0.5
+NCHARS = 16
+def load(path):
+    w = wave.open(path)
+    sr = w.getframerate()
+    n = w.getnframes()
+    ch = w.getnchannels()
+    d = np.frombuffer(w.readframes(n), dtype="<i2").astype(float)
+    if ch == 2:
+        d = d.reshape(-1, 2).mean(axis=1)
+    return d / 32768.0, sr
+def mag(x, sr, f):
+    """Exact-frequency DFT magnitude of x at frequency f."""
+    n = len(x)
+    t = np.arange(n) / sr
+    return np.abs((x * np.exp(-2j * np.pi * f * t)).sum()) * 2.0 / n
+def decode(x, sr, offset):
+    chars = []
+    rows = []
+    for i in range(NCHARS):
+        start = offset + i * SLOT
+        a = int(round((start + 0.1) * sr))
+        b = int(round((start + 0.4) * sr))
+        seg = x[a:b]
+        if len(seg) < 100:
+            return None, None, 0
+        mags = np.array([mag(seg, sr, f) for f in FREQS])
+        order = np.argsort(mags)[::-1]
         best, second = order[0], order[1]
         ratio = mags[best] / max(mags[second], 1e-12)
         chars.append(ALPHA[best])
-        rows.append((i +1, start, start + SLOT, FREQS[best], ALPHA[best],
+        rows.append((i + 1, start, start + SLOT, FREQS[best], ALPHA[best],
                      mags[best], mags[second], ratio))
-    return"".join(chars), rows, sum(r[7] for r in rows)
-defmain():
+    return "".join(chars), rows, sum(r[7] for r in rows)
+def main():
     x, sr = load(WAV)
-    print("samples %d  rate %d  duration %.3f s"% (len(x), sr, len(x) / sr))
-    print("rms %.4f"% np.sqrt((x **2).mean()))
-    best =None
+    print("samples %d  rate %d  duration %.3f s" % (len(x), sr, len(x) / sr))
+    print("rms %.4f" % np.sqrt((x ** 2).mean()))
+    best = None
     for off in np.arange(0.30, 0.71, 0.005):
         s, rows, tot = decode(x, sr, float(off))
-        if s and (best isNoneor tot > best[2]):
+        if s and (best is None or tot > best[2]):
             best = (off, s, tot, rows)
     off, nonce, tot, rows = best
-    print("\nbest slot offset: %.3f s  (total peak margin %.1f)"% (off, tot))
+    print("\nbest slot offset: %.3f s  (total peak margin %.1f)" % (off, tot))
     print("\n slot   interval(s)      freq(Hz)  char     peak     2nd     ratio")
     for r in rows:
         print("  %2d   %5.2f - %5.2f    %7.1f   %-4s  %8.4f %8.4f  %6.2f"
               % (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]))
     print("\nNONCE:", nonce)
-    print("FLAG : POCTF{%s}"% nonce)
+    print("FLAG : POCTF{%s}" % nonce)
     with open(os.path.join(OUT, "result.txt"), "w") as f:
-        f.write("offset %.3f s\n"% off)
+        f.write("offset %.3f s\n" % off)
         for r in rows:
             f.write("slot %2d  %5.2f-%5.2f  %7.1f Hz  %s  peak %.4f  2nd %.4f  ratio %.2f\n"
                     % (r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]))
-        f.write("NONCE: %s\n"% nonce)
-        f.write("FLAG : POCTF{%s}\n"% nonce)
+        f.write("NONCE: %s\n" % nonce)
+        f.write("FLAG : POCTF{%s}\n" % nonce)
     print("saved", os.path.join(OUT, "result.txt"))
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -198,3 +244,5 @@ Here is the step by step timeline of how the flag came out: 1. I checked the WAV
 ```bash
 POCTF{EHEZKBO3JN4KFWZH}
 ```
+
+the flag is the same for every team on this one, so this is ours as well.

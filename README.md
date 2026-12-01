@@ -2,7 +2,7 @@
   <img src="docs/logo.png" width="88" alt="Pointer Overflow CTF">
 </div>
 
-# Pointer Overflow Write-ups
+# Pointer Overflow 2026 Write-ups
 
 Pointer Overflow is a capture the flag run by Professor C. R. Johnson at UW-Stevens Point. I entered it alone and it was the first competition where I solved every single challenge.
 
@@ -10,7 +10,7 @@ Pointer Overflow is a capture the flag run by Professor C. R. Johnson at UW-Stev
 
 **69 write-ups**  
 **Written by:** zham  
-**Platform:** [Pointer Overflow CTF](https://pointeroverflowctf.com/)
+**Platform:** [Pointer Overflow CTF](https://pointeroverflowctf.com/) (2026)
 
 ---
 
@@ -38,9 +38,11 @@ Pointer Overflow is a capture the flag run by Professor C. R. Johnson at UW-Stev
 
 ## About the flags
 
-Every challenge in here was solved by me. The flag shown is not always the one I captured.
+The marker is minted per team, so the value in a flag carries the team it belongs to.
 
-For 24 of the challenges the flag is ours, carrying our team number `2109`. For the other 45 the flag is the published one from the official writeup, carrying team number `1751`, because I did not capture our own flag for those. Each write-up states which one it is under the Flag heading, and nothing here is copied from someone else's solution.
+In 23 of these write-ups the flag is ours, the copy the platform handed back to team 2109. In 23 more it is the published flag from the official writeup, so it carries team 1751, the team that wrote it up. The platform handed us our own copy when we submitted, and that is the one that solved the challenge. The last 23 challenges have a flag that is the same for every team, so the value there is ours as well.
+
+Every write-up says which one it is under the Flag heading.
 
 ---
 

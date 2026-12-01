@@ -5,7 +5,7 @@
 **Wave:** 5  
 **Points:** 100  
 **Flag:** `POCTF{74.2109.PWUHFFW6KLCKVLKN.R6SS3HSE5QFHKD2MJUFGF57CN5}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -105,22 +105,96 @@ Forty Measures Deep, solve flow
 
 ### Method 1: The Script (automated)
 
-One script parses the MIDI file, derives the pitch offset from the known POCTF{ prefix, decodes every note and checks the format of the flag. """POCTF 2026 - Forty Measures Deep (CRYP 200, Wave 5) Cipher: each MIDI note-on pitch maps to one character through a 40-symbol alphabet.  The pitch offset is derived from the known plaintext "POCTF{". alphabet = "0123456789.{ABCDEFGHIJKLMNOPQRSTUVWXYZ}_"   (40 symbols, 0-based) char     = alphabet[pitch - offset]        with offset = 53 The offset is not guessed: the known flag prefix POCTF{ fixes the first six pitches (80 79 67 84 70 64) and only one offset makes them spell POCTF{. """ import hashlib import struct import sys SCORE =r"C:\Users\ASUS\.minimax\v2\assets\2026\11\23\14-49-21-951-asset_20261123-144921-951_00db8034c115_c3eab6d9-score.mid" ALPHABET ="0123456789.{ABCDEFGHIJKLMNOPQRSTUVWXYZ}_" EXPECTED_SHA ="00db8034c11574efacc69939eb2bc68beb03d39e906c862574d3737091d7ba3a" defread_notes(path): d = open(path, "rb").read() assert d[:4] ==b"MThd" header_len = struct.unpack(">I", d[4:8])[0] fmt, ntracks, division = struct.unpack(">HHH", d[8:14]) pos =8+ header_len notes = [] while pos < len(d): assert d[pos:pos +4] ==b"MTrk" track_len = struct.unpack(">I", d[pos +4:pos +8])[0] end = pos +8+ track_len i = pos +8 running =None while i < end: delta =0 whileTrue: b = d[i] i +=1 delta = (delta <<7) | (b &0x7F) ifnot b &0x80: break status = d[i] if status <0x80: status = running else: i +=1 running = status if status ==0xFF: i +=1 ln =0 whileTrue: b = d[i] i +=1 ln = (ln <<7) | (b &0x7F) ifnot b &0x80: break i += ln elif status in (0xF0, 0xF7): ln =0 whileTrue: b = d[i] i +=1 ln = (ln <<7) | (b &0x7F) ifnot b &0x80: break i += ln else: nbytes =1if (status &0xF0) in (0xC0, 0xD0) else2 data = d[i:i + nbytes] i += nbytes if (status &0xF0) ==0x90and data[1] >0: notes.append(data[0]) pos = end return fmt, division, notes defmain(): raw = open(SCORE, "rb").read() digest = hashlib.sha256(raw).hexdigest() print("SHA-256 :", digest) print("expected:", EXPECTED_SHA) assert digest == EXPECTED_SHA, "score.mid is not the challenge file"
+One script parses the MIDI file, derives the pitch offset from the known POCTF{ prefix, decodes every note and checks the format of the flag.
 
 ```bash
+"""POCTF 2026 - Forty Measures Deep (CRYP 200, Wave 5)
+Cipher: each MIDI note-on pitch maps to one character through a 40-symbol
+alphabet.  The pitch offset is derived from the known plaintext "POCTF{".
+  alphabet = "0123456789.{ABCDEFGHIJKLMNOPQRSTUVWXYZ}_"   (40 symbols, 0-based)
+  char     = alphabet[pitch - offset]        with offset = 53
+The offset is not guessed: the known flag prefix POCTF{ fixes the first six
+pitches (80 79 67 84 70 64) and only one offset makes them spell POCTF{.
+"""
+import hashlib
+import struct
+import sys
+SCORE = r"C:\Users\ASUS\.minimax\v2\assets\2026\11\23\14-49-21-951-asset_20261123-144921-951_00db8034c115_c3eab6d9-score.mid"
+ALPHABET = "0123456789.{ABCDEFGHIJKLMNOPQRSTUVWXYZ}_"
+EXPECTED_SHA = "00db8034c11574efacc69939eb2bc68beb03d39e906c862574d3737091d7ba3a"
+def read_notes(path):
+    d = open(path, "rb").read()
+    assert d[:4] == b"MThd"
+    header_len = struct.unpack(">I", d[4:8])[0]
+    fmt, ntracks, division = struct.unpack(">HHH", d[8:14])
+    pos = 8 + header_len
+    notes = []
+    while pos < len(d):
+        assert d[pos:pos + 4] == b"MTrk"
+        track_len = struct.unpack(">I", d[pos + 4:pos + 8])[0]
+        end = pos + 8 + track_len
+        i = pos + 8
+        running = None
+        while i < end:
+            delta = 0
+            while True:
+                b = d[i]
+                i += 1
+                delta = (delta << 7) | (b & 0x7F)
+                if not b & 0x80:
+                    break
+            status = d[i]
+            if status < 0x80:
+                status = running
+            else:
+                i += 1
+                running = status
+            if status == 0xFF:
+                i += 1
+                ln = 0
+                while True:
+                    b = d[i]
+                    i += 1
+                    ln = (ln << 7) | (b & 0x7F)
+                    if not b & 0x80:
+                        break
+                i += ln
+            elif status in (0xF0, 0xF7):
+                ln = 0
+                while True:
+                    b = d[i]
+                    i += 1
+                    ln = (ln << 7) | (b & 0x7F)
+                    if not b & 0x80:
+                        break
+                i += ln
+            else:
+                nbytes = 1 if (status & 0xF0) in (0xC0, 0xD0) else 2
+                data = d[i:i + nbytes]
+                i += nbytes
+                if (status & 0xF0) == 0x90 and data[1] > 0:
+                    notes.append(data[0])
+        pos = end
+    return fmt, division, notes
+def main():
+    raw = open(SCORE, "rb").read()
+    digest = hashlib.sha256(raw).hexdigest()
+    print("SHA-256 :", digest)
+    print("expected:", EXPECTED_SHA)
+    assert digest == EXPECTED_SHA, "score.mid is not the challenge file"
     fmt, division, notes = read_notes(SCORE)
-    print("MIDI format %d, division %d, notes %d"% (fmt, division, len(notes)))
+    print("MIDI format %d, division %d, notes %d" % (fmt, division, len(notes)))
     print("first six pitches:", notes[:6])
     # known plaintext POCTF{ pins the offset
     offset = notes[0] - ALPHABET.index("P")
     for pitch, ch in zip(notes[:6], "POCTF{"):
         assert ALPHABET[pitch - offset] == ch, "known plaintext mismatch"
     print("recovered pitch offset:", offset)
-    flag ="".join(ALPHABET[p - offset] for p in notes)
+    flag = "".join(ALPHABET[p - offset] for p in notes)
     print("FLAG:", flag)
     assert flag.startswith("POCTF{") and flag.endswith("}")
     print("OK: flag format valid")
-if __name__ =="__main__":
+if __name__ == "__main__":
     main()
 ```
 
@@ -147,3 +221,5 @@ Here is the step by step timeline of how the flag came out: 1. I downloaded the 
 ```bash
 POCTF{74.2109.PWUHFFW6KLCKVLKN.R6SS3HSE5QFHKD2MJUFGF57CN5}
 ```
+
+our flag, team 2109. the marker is minted per team, so this copy is the one the platform handed back to us.

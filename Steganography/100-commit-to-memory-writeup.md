@@ -5,7 +5,7 @@
 **Wave:** 2  
 **Points:** 128  
 **Flag:** `POCTF{100.1751.YH3YULDKAPNDGCDI.67V22E2MJG6UFPJR5QEPLZN6TE}`  
-**Platform:** POCTF  
+**Platform:** POCTF (2026)  
 **Writeup by:** zham  
 
 ---
@@ -73,13 +73,21 @@ POCTF{
 
 ### Step 3: Decode the whole history
 
-The same rule holds for the full history. With 60 commits there are 59 gaps, and each one is a single character. The final gap of 125 seconds closes the brace. I pulled the timestamps in chronological order and turned the gaps into text with one line. ┌──(zham㉳kali)-[~/commit-to-memory] └─$ git log --reverse --format=%at | python -c "import sys; t=list(map(int,sys.stdin)); print(''.join(chr(b-a) for a,b in zip(t,t[1:])))" POCTF{100.1751.YH3YULDKAPNDGCDI.67V22E2MJG6UFPJR5QEPLZN6TE}
+The same rule holds for the full history. With 60 commits there are 59 gaps, and each one is a single character. The final gap of 125 seconds closes the brace. I pulled the timestamps in chronological order and turned the gaps into text with one line.
+
+![Terminal session](assets/commit-to-memory/session-3.png)
+
+```bash
+┌──(zham㉳kali)-[~/commit-to-memory]
+└─$ git log --reverse --format=%at | python -c "import sys; t=list(map(int,sys.stdin)); print(''.join(chr(b-a) for a,b in zip(t,t[1:])))"
+POCTF{100.1751.YH3YULDKAPNDGCDI.67V22E2MJG6UFPJR5QEPLZN6TE}
+```
 
 ### Step 4: Run the standalone solver
 
 To make the solve repeatable I wrote a solver that takes the bundle path, checks the digest, clones into a temporary folder and prints the flag. It uses the Python standard library only and it never executes any code from the repository. Running it on the uploaded bundle gave the same flag as the one line command.
 
-![Terminal session](assets/commit-to-memory/session-3.png)
+![Terminal session](assets/commit-to-memory/session-4.png)
 
 ```bash
 ┌──(zham㉳kali)-[~/commit-to-memory]
@@ -99,7 +107,48 @@ Commit to Memory, attack flow
 
 ### Method 1: The Script (automated)
 
-The solver takes the bundle path, verifies the SHA-256, clones it into a temporary folder and prints the flag straight from the timestamp gaps. It uses the standard library only and it does not execute the repository code. #!/usr/bin/env python3 """POCTF 2026 - Commit to Memory (Steganography, Wave 2). Decode ASCII from chronological Git commit timestamp deltas. Usage: python Commit_to_Memory_solve.py commits-team-1751.bundle Only uses Python standard library and installed Git. Does not execute repository code. """ from pathlib import Path import hashlib import re import subprocess import sys import tempfile EXPECTED_SHA256 ="d59c024a68f0cfa189059a13c4c4ce128774bef80c25af93c992d8c33bffe9b0" defrun_git(*args): return subprocess.check_output(["git", *map(str, args)], text=True, stderr=subprocess.PIPE) defsolve(bundle: Path) -> str: bundle = bundle.resolve(strict=True) digest = hashlib.sha256(bundle.read_bytes()).hexdigest() print(f"[+] Bundle SHA-256: {digest}") if digest != EXPECTED_SHA256: raiseValueError("SHA-256 differs from the team-1751 challenge artifact") with tempfile.TemporaryDirectory(prefix="poctf_git_stego_") as tmp: repo = Path(tmp) /"repo" run_git("clone", "--quiet", "--branch", "main", str(bundle), str(repo)) timestamps = [int(s) for s in run_git("-C", str(repo), "log", "--reverse", "--format=%at").splitlines() if s.strip()] print(f"[+] Commits: {len(timestamps)}") offsets = [b-a for a,b in zip(timestamps,timestamps[1:])] ifnot offsets or any(not (0<= x <128) for x in offsets): raiseValueError("Commit timestamp deltas are not valid ASCII") flag ="".join(map(chr, offsets)) print(f"[+] ASCII deltas: {offsets}") print(f"[+] Recovered flag: {flag}") ifnot re.fullmatch(r"POCTF\{[^{}]+\}", flag): raiseValueError("Decoded text is not a POCTF flag") return flag if __name__ =="__main__": candidate = Path(sys.argv[1] if len(sys.argv) >1else"commits-team-1751.bundle") solve(candidate)
+The solver takes the bundle path, verifies the SHA-256, clones it into a temporary folder and prints the flag straight from the timestamp gaps. It uses the standard library only and it does not execute the repository code.
+
+```bash
+#!/usr/bin/env python3
+"""POCTF 2026 - Commit to Memory (Steganography, Wave 2).
+Decode ASCII from chronological Git commit timestamp deltas.
+Usage: python Commit_to_Memory_solve.py commits-team-1751.bundle
+Only uses Python standard library and installed Git. Does not execute repository code.
+"""
+from pathlib import Path
+import hashlib
+import re
+import subprocess
+import sys
+import tempfile
+EXPECTED_SHA256 = "d59c024a68f0cfa189059a13c4c4ce128774bef80c25af93c992d8c33bffe9b0"
+def run_git(*args):
+    return subprocess.check_output(["git", *map(str, args)], text=True, stderr=subprocess.PIPE)
+def solve(bundle: Path) -> str:
+    bundle = bundle.resolve(strict=True)
+    digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+    print(f"[+] Bundle SHA-256: {digest}")
+    if digest != EXPECTED_SHA256:
+        raise ValueError("SHA-256 differs from the team-1751 challenge artifact")
+    with tempfile.TemporaryDirectory(prefix="poctf_git_stego_") as tmp:
+        repo = Path(tmp) / "repo"
+        run_git("clone", "--quiet", "--branch", "main", str(bundle), str(repo))
+        timestamps = [int(s) for s in run_git("-C", str(repo), "log", "--reverse", "--format=%at").splitlines() if s.strip()]
+        print(f"[+] Commits: {len(timestamps)}")
+        offsets = [b-a for a,b in zip(timestamps,timestamps[1:])]
+        if not offsets or any(not (0 <= x < 128) for x in offsets):
+            raise ValueError("Commit timestamp deltas are not valid ASCII")
+        flag = "".join(map(chr, offsets))
+        print(f"[+] ASCII deltas: {offsets}")
+        print(f"[+] Recovered flag: {flag}")
+        if not re.fullmatch(r"POCTF\{[^{}]+\}", flag):
+            raise ValueError("Decoded text is not a POCTF flag")
+        return flag
+if __name__ == "__main__":
+    candidate = Path(sys.argv[1] if len(sys.argv) > 1 else "commits-team-1751.bundle")
+    solve(candidate)
+```
 
 ## What Happened Internally
 
@@ -125,5 +174,7 @@ Here is the step by step timeline of how the flag came out: 1. I read the challe
 ```bash
 POCTF{100.1751.YH3YULDKAPNDGCDI.67V22E2MJG6UFPJR5QEPLZN6TE}
 ```
+
+the published flag, team 1751, taken from the official writeup. the marker is minted per team, so our copy carries 2109 and the platform handed us that one when we submitted.
 
 flag shown here is the one recovered in the published team 1751 writeup for this challenge
